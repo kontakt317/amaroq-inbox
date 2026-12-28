@@ -286,7 +286,7 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
       if (mode === "send") {
         updateDraft(t.id, null); onSent(t.id);
         setStatus({ ok: true, text: `Sendt fra ${r.from} til ${r.to}.` + (r.fallback ? " (Adressen var ikke bekræftet i Gmail, så den gik fra hovedadressen.)" : "") });
-      } else setStatus({ ok: true, text: `Kladde gemt i Gmail, fra ${r.from}.` });
+      } else setStatus({ ok: true, text: `${r.updated ? "Kladden i Gmail er opdateret" : "Kladde gemt i Gmail"}, fra ${r.from}. Den sendes, når du trykker Send svar.` });
     } catch (e) { setStatus({ text: (mode === "send" ? "Svaret blev ikke sendt: " : "Kladden blev ikke gemt: ") + e.message }); }
     setBusy(null);
   };

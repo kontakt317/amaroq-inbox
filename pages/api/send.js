@@ -35,13 +35,36 @@ export default async function handler(req, res) {
       body: String(body),
     });
 
-    if (mode === "draft") {
-      const d = await gmail.users.drafts.create({ userId: "me", requestBody: { message: { raw, threadId } } });
-      return res.status(200).json({ ok: true, draftId: d.data.id, from: chosen.sendAsEmail, to: t.customer.email });
+    // Findes der allerede en kladde i tråden, genbruges den, så der aldrig ligger dubletter.
+    const existing = await findThreadDraft(gmail, threadId);
+    let draftId = existing;
+    if (draftId) {
+      await gmail.users.drafts.update({ userId: "me", id: draftId, requestBody: { id: draftId, message: { raw, threadId } } });
+    } else if (mode === "draft") {
+      draftId = (await gmail.users.drafts.create({ userId: "me", requestBody: { message: { raw, threadId } } })).data.id;
     }
-    const s = await gmail.users.messages.send({ userId: "me", requestBody: { raw, threadId } });
-    res.status(200).json({ ok: true, id: s.data.id, from: chosen.sendAsEmail, to: t.customer.email, fallback: !ok });
+
+    if (mode === "draft") {
+      return res.status(200).json({ ok: true, draftId, updated: !!existing, from: chosen.sendAsEmail, to: t.customer.email });
+    }
+    const s = draftId
+      ? await gmail.users.drafts.send({ userId: "me", requestBody: { id: draftId } })
+      : await gmail.users.messages.send({ userId: "me", requestBody: { raw, threadId } });
+    res.status(200).json({ ok: true, id: s.data.id, from: chosen.sendAsEmail, to: t.customer.email, fallback: !ok, usedDraft: !!existing });
   } catch (e) {
     sendError(res, e);
   }
+}
+
+// Nyeste kladde i tråden (Gmail lister nyeste først).
+async function findThreadDraft(gmail, threadId) {
+  let pageToken;
+  for (let i = 0; i < 4; i++) {
+    const r = await gmail.users.drafts.list({ userId: "me", maxResults: 100, pageToken });
+    const hit = (r.data.drafts || []).find((d) => d.message?.threadId === threadId);
+    if (hit) return hit.id;
+    pageToken = r.data.nextPageToken;
+    if (!pageToken) return null;
+  }
+  return null;
 }
