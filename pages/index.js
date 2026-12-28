@@ -240,14 +240,21 @@ function SidePanel({ t, orders }) {
           : orders.error ? <div className="small mut">Shopify svarede ikke: {orders.error}</div>
           : !orders.orders.length ? <div className="small mut">Ingen ordrer på denne e-mail i {orders.searched.join(", ") || "butikkerne"}.</div>
           : orders.orders.map((o) => {
-            const track = o.fulfillments.flatMap((f) => f.trackingInfo).filter((x) => x.number || x.url);
             return (
               <div className="ord" key={o.id}>
                 <div className="on">{safeUrl(o.adminUrl) ? <a href={o.adminUrl} target="_blank" rel="noopener noreferrer">{o.name}</a> : o.name} <span className="mut small">{o.store} · {new Date(o.createdAt).toLocaleDateString("da-DK")}</span></div>
                 <div><span className="pill">{FIN[o.displayFinancialStatus] || o.displayFinancialStatus}</span><span className="pill">{FUL[o.displayFulfillmentStatus] || o.displayFulfillmentStatus}</span>{o.cancelledAt && <span className="pill">Annulleret</span>}</div>
                 <div className="small">{o.lineItems.nodes.map((l, i) => <div key={i}>{l.quantity}× {l.title}{l.variantTitle ? " · " + l.variantTitle : ""}</div>)}</div>
-                <div className="small mut">{o.currentTotalPriceSet.shopMoney.amount} {o.currentTotalPriceSet.shopMoney.currencyCode} · {o.shippingAddress?.city || ""} {o.shippingAddress?.countryCodeV2 || ""}</div>
-                {track.map((x, i) => <div className="small" key={i}>{x.company || "Track"}: {safeUrl(x.url) ? <a href={x.url} target="_blank" rel="noopener noreferrer">{x.number || "følg pakken"}</a> : x.number}</div>)}
+                <div className="small mut">{o.currentTotalPriceSet.shopMoney.amount} {o.currentTotalPriceSet.shopMoney.currencyCode}</div>
+                {o.fulfillments.map((f, i) => (
+                  <div className="small ship" key={i}>
+                    Afsendt {new Date(f.createdAt).toLocaleDateString("da-DK")}
+                    {f.deliveredAt ? ` · leveret ${new Date(f.deliveredAt).toLocaleDateString("da-DK")}` : f.estimatedDeliveryAt ? ` · forventet ${new Date(f.estimatedDeliveryAt).toLocaleDateString("da-DK")}` : ""}
+                    {f.trackingInfo.filter((x) => x.number || x.url).map((x, j) => (
+                      <div key={j}>{x.company || "Track"}: {safeUrl(x.url) ? <a href={x.url} target="_blank" rel="noopener noreferrer">{x.number || "følg pakken"} ↗</a> : x.number}</div>
+                    ))}
+                  </div>
+                ))}
               </div>
             );
           })}

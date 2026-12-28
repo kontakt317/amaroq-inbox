@@ -109,3 +109,4 @@ a{color:var(--acc)}
 .linkbtn{border:0;background:transparent;color:var(--acc);padding:4px 0;min-height:32px}
 .addfact{margin-top:12px;padding:12px;border-radius:10px;background:var(--soft)}
 .addfact label{font-size:13px;font-weight:600}
+.ship{margin-top:4px;padding-top:4px;border-top:1px dashed var(--line)}
