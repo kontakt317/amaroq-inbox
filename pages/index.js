@@ -1,287 +1,369 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useSession, signIn, signOut } from "next-auth/react";
 import Head from "next/head";
+import { createPortal } from "react-dom";
 
-const BADGE = {
-  "bd-r": { bg: "#fee2e2", color: "#991b1b" },
-  "bd-a": { bg: "#fef3c7", color: "#92400e" },
-  "bd-g": { bg: "#dcfce7", color: "#166534" },
-  "bd-b": { bg: "#dbeafe", color: "#1e40af" },
-  "bd-x": { bg: "#f3f4f6", color: "#6b7280" },
+const MB = { de: ".de (DE/FR/COM)", dk: ".dk", se: ".se" };
+const FROM = { de: "kontakt@amaroq-glamping.de", dk: "kontakt@amaroq-glamping.dk", se: "kontakt@amaroq-glamping.se" };
+const LANGS = { da: "dansk", sv: "svensk", de: "tysk", fr: "fransk", en: "engelsk", nl: "hollandsk", it: "italiensk", es: "spansk", no: "norsk", pl: "polsk", fi: "finsk", pt: "portugisisk" };
+const FIN = { PAID: "Betalt", PENDING: "Afventer betaling", REFUNDED: "Refunderet", PARTIALLY_REFUNDED: "Delvist refunderet", AUTHORIZED: "Autoriseret", VOIDED: "Annulleret", PARTIALLY_PAID: "Delvist betalt" };
+const FUL = { FULFILLED: "Afsendt", UNFULFILLED: "Ikke afsendt", PARTIALLY_FULFILLED: "Delvist afsendt", IN_PROGRESS: "Under behandling", ON_HOLD: "På hold", SCHEDULED: "Planlagt" };
+const SW = {
+  da: ["og", "jeg", "det", "ikke", "har", "vi", "til", "med", "er", "hej", "tak", "venlig", "hilsen", "telt", "bestilling"],
+  sv: ["och", "jag", "inte", "har", "vi", "till", "med", "är", "hej", "tack", "vänliga", "hälsningar", "tält", "beställning"],
+  de: ["und", "ich", "nicht", "wir", "mit", "ist", "das", "die", "der", "hallo", "danke", "grüße", "zelt", "bestellung", "freundlichen"],
+  fr: ["et", "je", "ne", "pas", "nous", "avec", "est", "le", "la", "bonjour", "merci", "cordialement", "tente", "commande", "vous"],
+  en: ["and", "the", "not", "we", "with", "is", "hi", "hello", "thanks", "regards", "tent", "order", "you", "my"],
+  nl: ["en", "ik", "niet", "wij", "met", "het", "een", "hallo", "bedankt", "groeten", "bestelling"],
+  it: ["non", "con", "il", "buongiorno", "grazie", "saluti", "tenda", "ordine"],
+  es: ["y", "con", "el", "hola", "gracias", "saludos", "tienda", "pedido"],
 };
-
-const AVATAR = {
-  "av-r": { bg: "#fee2e2", color: "#991b1b" },
-  "av-a": { bg: "#fef3c7", color: "#92400e" },
-  "av-g": { bg: "#dcfce7", color: "#166534" },
-  "av-b": { bg: "#dbeafe", color: "#1e40af" },
-  "av-x": { bg: "#f3f4f6", color: "#6b7280" },
-};
-
-const CAT_COLOR = {
-  urgent: "#dc2626", followup: "#d97706", info: "#16a34a", spam: "#d1d5db",
-};
+function guessLang(text, addr) {
+  const w = (text || "").toLowerCase().match(/[a-zäöåæøüéèàçß]+/g) || [];
+  let best = "", bs = 0;
+  for (const [l, list] of Object.entries(SW)) { let s = 0; for (const x of w) if (list.includes(x)) s++; if (s > bs) { bs = s; best = l; } }
+  if (bs >= 2) return best;
+  const tld = /\.(\w+)$/.exec(addr || "")?.[1];
+  return { dk: "da", se: "sv", de: "de", at: "de", ch: "de", fr: "fr", nl: "nl", it: "it", es: "es" }[tld] || best;
+}
+function fmtDate(d) {
+  const x = new Date(d); if (isNaN(x)) return "";
+  return x.toDateString() === new Date().toDateString()
+    ? x.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })
+    : x.toLocaleDateString("da-DK", { day: "numeric", month: "short" });
+}
+const safeUrl = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u : null);
+function loadDrafts() { try { return JSON.parse(localStorage.getItem("amq-drafts") || "{}"); } catch { return {}; } }
+function saveDrafts(d) { try { localStorage.setItem("amq-drafts", JSON.stringify(d)); } catch {} }
+async function api(url, opts) {
+  const r = await fetch(url, opts && opts.body ? { method: "POST", headers: { "Content-Type": "application/json" }, ...opts, body: JSON.stringify(opts.body) } : opts);
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) { const e = new Error("Du skal logge ind igen"); e.auth = true; throw e; }
+  if (!r.ok) throw new Error(d.error || "Noget gik galt");
+  return d;
+}
 
 export default function Home() {
   const { data: session, status } = useSession();
-  const [emails, setEmails] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [draftLoading, setDraftLoading] = useState(null);
-  const [draftDone, setDraftDone] = useState({});
-  const [error, setError] = useState(null);
-  const [filter, setFilter] = useState("all");
-  const [acct, setAcct] = useState("all");
-  const [expanded, setExpanded] = useState(null);
-  const [updatedAt, setUpdatedAt] = useState(null);
+  if (status === "loading") return <div className="login"><div><span className="spin" />Indlæser…</div></div>;
+  if (!session || session.error) {
+    return (
+      <div className="login"><div>
+        <Head><title>Amaroq kundeservice</title></Head>
+        <h1>Amaroq kundeservice</h1>
+        <p>Alle indbakker ét sted. Log ind med kontakt@amaroq-glamping.de.</p>
+        <button onClick={() => signIn("google")}>Log ind med Google</button>
+      </div></div>
+    );
+  }
+  return <Inbox session={session} />;
+}
 
-  const fetchEmails = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const gmailRes = await fetch("/api/gmail");
-      if (!gmailRes.ok) throw new Error("Gmail fetch fejlede");
-      const { threads } = await gmailRes.json();
+function Inbox({ session }) {
+  const [threads, setThreads] = useState([]);
+  const [listState, setListState] = useState({ loading: true, error: null, at: null });
+  const [mb, setMb] = useState("all");
+  const [onlyWaiting, setOnlyWaiting] = useState(true);
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState(null);
+  const [view, setView] = useState("inbox");
+  const [drafts, setDrafts] = useState({});
+  const [settings, setSettings] = useState(null);
 
-      const triageRes = await fetch("/api/triage", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ threads }),
-      });
-      if (!triageRes.ok) throw new Error("AI triage fejlede");
-      const { emails: triaged } = await triageRes.json();
-
-      setEmails(triaged);
-      setUpdatedAt(new Date().toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" }));
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => { setDrafts(loadDrafts()); }, []);
+  const updateDraft = useCallback((id, patch) => {
+    setDrafts((prev) => {
+      const next = { ...prev };
+      if (patch === null) delete next[id]; else next[id] = { ...(prev[id] || {}), ...patch };
+      saveDrafts(next); return next;
+    });
   }, []);
 
-  useEffect(() => {
-    if (session) fetchEmails();
-  }, [session, fetchEmails]);
-
-  const createDraft = async (email) => {
-    setDraftLoading(email.id);
+  const loadList = useCallback(async () => {
+    setListState((s) => ({ ...s, loading: true, error: null }));
     try {
-      const res = await fetch("/api/draft", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          threadId: email.id,
-          sender: email.sender,
-          subject: email.subject,
-          summary: email.summary,
-          acct: email.acct,
-        }),
-      });
-      if (!res.ok) throw new Error("Draft fejlede");
-      setDraftDone((d) => ({ ...d, [email.id]: true }));
+      const d = await api("/api/threads");
+      setThreads(d.threads.map((t) => ({ ...t, lang: t.fromUs ? "" : guessLang(t.subject + " " + t.snippet, t.customer.email) })));
+      setListState({ loading: false, error: null, at: d.at });
     } catch (e) {
-      alert("Kunne ikke oprette draft: " + e.message);
-    } finally {
-      setDraftLoading(null);
+      if (e.auth) return signIn("google");
+      setListState({ loading: false, error: e.message, at: null });
     }
-  };
+  }, []);
+  useEffect(() => { loadList(); const t = setInterval(loadList, 120000); return () => clearInterval(t); }, [loadList]);
+  useEffect(() => { api("/api/settings").then(setSettings).catch(() => {}); }, []);
 
-  const visible = emails
-    .filter((e) => acct === "all" || e.acct === acct)
-    .filter((e) => filter === "all" || e.category === filter);
+  const count = (k) => threads.filter((t) => (k === "all" || t.mailbox === k) && (!onlyWaiting || !t.fromUs)).length;
+  const ql = q.toLowerCase();
+  const visible = threads.filter((t) => (mb === "all" || t.mailbox === mb) && (!onlyWaiting || !t.fromUs) &&
+    (!ql || `${t.customer.name} ${t.customer.email} ${t.subject} ${t.snippet}`.toLowerCase().includes(ql)));
 
-  const counts = {
-    total: emails.filter((e) => acct === "all" || e.acct === acct).length,
-    urgent: emails.filter((e) => (acct === "all" || e.acct === acct) && e.category === "urgent").length,
-    followup: emails.filter((e) => (acct === "all" || e.acct === acct) && e.category === "followup").length,
-    info: emails.filter((e) => (acct === "all" || e.acct === acct) && ["info", "spam"].includes(e.category)).length,
-  };
-
-  if (status === "loading") return <div style={s.center}>Indlæser...</div>;
-
-  if (!session) return (
-    <div style={s.center}>
-      <div style={s.loginBox}>
-        <h1 style={s.logo}>Amaroq <span style={s.logoSub}>inbox</span></h1>
-        <p style={s.loginText}>Log ind med din Google Workspace-konto for at fortsætte.</p>
-        <button onClick={() => signIn("google")} style={s.loginBtn}>
-          Log ind med Google
-        </button>
-      </div>
-    </div>
-  );
+  const markReplied = (id) => setThreads((ts) => ts.map((t) => (t.id === id ? { ...t, fromUs: true } : t)));
 
   return (
     <>
-      <Head>
-        <title>Amaroq Inbox</title>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
-      </Head>
-
-      <div style={s.page}>
-        {/* Header */}
-        <header style={s.header}>
-          <div style={s.headerInner}>
-            <h1 style={s.logo}>Amaroq <span style={s.logoSub}>inbox</span></h1>
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              {updatedAt && <span style={s.updated}>opdateret {updatedAt}</span>}
-              <button onClick={fetchEmails} disabled={loading} style={s.refreshBtn}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ animation: loading ? "spin 1s linear infinite" : "none" }}>
-                  <path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
-                </svg>
-                {loading ? "Henter..." : "Opdater"}
-              </button>
-              <button onClick={() => signOut()} style={s.signOutBtn}>Log ud</button>
+      <Head><title>Amaroq kundeservice</title><meta name="viewport" content="width=device-width, initial-scale=1" /></Head>
+      <header className="top">
+        <h1>Amaroq kundeservice</h1>
+        <span className="who">{session.user?.email}</span>
+        <span className="sp" />
+        <button aria-pressed={view === "inbox"} onClick={() => setView("inbox")}>Indbakke</button>
+        <button aria-pressed={view === "set"} onClick={() => setView("set")}>Indstillinger</button>
+        <button onClick={() => signOut()}>Log ud</button>
+      </header>
+      <div className={"app" + (sel || view === "set" ? " open" : "")}>
+        <section className="col list" aria-label="Samtaler">
+          <div className="filters">
+            <div className="chips">
+              {[["all", "Alle"], ...Object.entries(MB)].map(([k, l]) => (
+                <button key={k} className="chip" aria-pressed={mb === k} onClick={() => setMb(k)}>{l}<b>{count(k)}</b></button>
+              ))}
             </div>
-          </div>
-        </header>
-
-        <main style={s.main}>
-          {error && <div style={s.error}>{error}</div>}
-
-          {/* Stats */}
-          <div style={s.statsGrid}>
-            {[
-              { label: "Emails", value: counts.total, color: "#1c1c1a" },
-              { label: "Handling", value: counts.urgent, color: "#dc2626" },
-              { label: "Opfølgning", value: counts.followup, color: "#d97706" },
-              { label: "Info/spam", value: counts.info, color: "#16a34a" },
-            ].map((stat) => (
-              <div key={stat.label} style={s.statCard}>
-                <div style={s.statLabel}>{stat.label}</div>
-                <div style={{ ...s.statValue, color: stat.color }}>{stat.value}</div>
+            <div className="row2">
+              <div className="chips">
+                <button className="chip" aria-pressed={onlyWaiting} onClick={() => setOnlyWaiting(true)}>Mangler svar</button>
+                <button className="chip" aria-pressed={!onlyWaiting} onClick={() => setOnlyWaiting(false)}>Alle</button>
               </div>
-            ))}
-          </div>
-
-          {/* Account tabs */}
-          <div style={s.tabRow}>
-            {[["all", "Alle konti"], ["dk", "🇩🇰 .dk"], ["de", "🇩🇪 .de"]].map(([val, label]) => (
-              <button key={val} onClick={() => setAcct(val)} style={acct === val ? s.tabActive : s.tab}>
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/* Filters */}
-          <div style={s.filterRow}>
-            {[["all","Alle"], ["urgent","Handling"], ["followup","Opfølgning"], ["info","Info"], ["spam","Spam"]].map(([val, label]) => (
-              <button key={val} onClick={() => setFilter(val)} style={filter === val ? s.pillActive : s.pill}>
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/* Email list */}
-          {loading && emails.length === 0 ? (
-            <div style={s.emptyState}>Henter og analyserer emails...</div>
-          ) : visible.length === 0 ? (
-            <div style={s.emptyState}>Ingen emails i denne kategori</div>
-          ) : (
-            <div style={s.list}>
-              {visible.map((email) => {
-                const isOpen = expanded === email.id;
-                const av = AVATAR[email.avatarClass] || AVATAR["av-x"];
-                const bd = BADGE[email.badgeClass] || BADGE["bd-x"];
-                const isDraftDone = draftDone[email.id];
-                const isDraftLoading = draftLoading === email.id;
-
-                return (
-                  <div key={email.id} onClick={() => setExpanded(isOpen ? null : email.id)}
-                    style={{ ...s.card, borderLeftColor: CAT_COLOR[email.category] || "#e0ddd6", opacity: email.category === "spam" ? 0.55 : 1 }}>
-                    <div style={s.cardTop}>
-                      <div style={{ ...s.avatar, background: av.bg, color: av.color }}>{email.initials}</div>
-                      <div style={s.cardMeta}>
-                        <div style={s.cardRow}>
-                          <span style={s.cardSender}>{email.sender}</span>
-                          <span style={s.cardDate}>{email.date}</span>
-                        </div>
-                        <div style={s.cardSubject}>{email.subject}</div>
-                      </div>
-                    </div>
-
-                    {isOpen && (
-                      <div style={s.cardBody}>
-                        <p style={s.cardSummary}>{email.summary}</p>
-                        <div style={s.actionRow}>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); createDraft(email); }}
-                            disabled={isDraftLoading || isDraftDone}
-                            style={isDraftDone ? s.actionBtnDone : s.actionBtn}
-                          >
-                            {isDraftDone ? "✓ Draft oprettet i Gmail" : isDraftLoading ? "Opretter..." : "✏️ Opret draft-svar"}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    <div style={s.badges}>
-                      <span style={{ ...s.badge, background: bd.bg, color: bd.color }}>{email.badgeLabel}</span>
-                      {email.tags?.map((t) => <span key={t} style={s.tagBadge}>{t}</span>)}
-                      <span style={{ ...s.acctBadge, background: email.acct === "de" ? "#eff6ff" : "#f0fdf4", color: email.acct === "de" ? "#1e40af" : "#166534" }}>
-                        {email.acct === "de" ? "🇩🇪 .de" : "🇩🇰 .dk"}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
+              <span style={{ flex: 1 }} />
+              <button className="chip" onClick={loadList} disabled={listState.loading}>{listState.loading ? "Henter…" : "Opdater"}</button>
             </div>
-          )}
-        </main>
+            <div className="row2"><input type="text" placeholder="Søg i navn, emne, tekst" aria-label="Søg" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+            {listState.at && <div className="small mut" style={{ marginTop: 6 }}>Hentet {new Date(listState.at).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })}</div>}
+          </div>
+          {listState.error ? <div className="empty">Kunne ikke hente mails: {listState.error}</div>
+            : !threads.length && listState.loading ? <div className="empty"><span className="spin" />Henter mails…</div>
+            : !visible.length ? <div className="empty">{onlyWaiting ? "Alle kunder her har fået svar." : "Ingen samtaler her."}</div>
+            : visible.map((t) => (
+              <button key={t.id} className="thr" aria-current={sel === t.id} onClick={() => { setSel(t.id); setView("inbox"); }}>
+                <div className="l1"><span className="nm">{t.customer.name || t.customer.email}</span><span className="dt">{fmtDate(t.date)}</span></div>
+                <div className="sub">{t.subject}</div>
+                <div className="sn">{t.snippet}</div>
+                <div className="tags">
+                  {t.fromUs ? <span className="tag done">Besvaret</span> : <span className="tag wait">Venter</span>}
+                  <span className="tag">{MB[t.mailbox].split(" ")[0]}</span>
+                  {t.lang && <span className="tag">{LANGS[t.lang] || t.lang}</span>}
+                  {drafts[t.id]?.draft && <span className="tag dr">Udkast</span>}
+                  {t.count > 1 && <span className="tag">{t.count} mails</span>}
+                </div>
+              </button>
+            ))}
+        </section>
 
-        <style>{`
-          * { box-sizing: border-box; margin: 0; padding: 0; }
-          body { background: #fafaf8; }
-          @keyframes spin { to { transform: rotate(360deg); } }
-        `}</style>
+        <section className="col main" aria-label="Samtale">
+          {view === "set" ? <Settings settings={settings} onBack={() => setView("inbox")} />
+            : sel ? <Thread key={sel} id={sel} draft={drafts[sel]} updateDraft={updateDraft} onBack={() => setSel(null)} onSent={markReplied} />
+            : <div className="wrap"><div className="empty">Vælg en samtale til venstre. Kunder, der venter på svar, står øverst.</div></div>}
+        </section>
+        <aside className="col side" id="side-slot" aria-label="Kunde og ordrer" />
       </div>
     </>
   );
 }
 
-const s = {
-  page: { fontFamily: "'DM Sans', sans-serif", minHeight: "100vh", background: "#fafaf8", color: "#1c1c1a" },
-  center: { display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh", background: "#fafaf8" },
-  loginBox: { textAlign: "center", padding: "2rem" },
-  loginText: { color: "#6b6960", fontSize: 15, marginBottom: "1.5rem", marginTop: "0.75rem" },
-  loginBtn: { padding: "10px 28px", borderRadius: 10, border: "1px solid #e0ddd6", background: "#fff", fontSize: 15, cursor: "pointer", fontFamily: "'DM Sans', sans-serif" },
-  logo: { fontFamily: "'DM Serif Display', serif", fontSize: 22, color: "#1c1c1a", letterSpacing: "-0.02em", fontWeight: 400 },
-  logoSub: { fontFamily: "'DM Sans', sans-serif", fontSize: 14, color: "#9a9890", fontWeight: 300, marginLeft: 6 },
-  header: { borderBottom: "1px solid #e8e6e0", background: "#fff", padding: "0 24px" },
-  headerInner: { maxWidth: 720, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", height: 56 },
-  updated: { fontSize: 12, color: "#b0aea8" },
-  refreshBtn: { display: "flex", alignItems: "center", gap: 6, fontSize: 13, padding: "6px 14px", borderRadius: 8, border: "1px solid #e0ddd6", background: "#fff", cursor: "pointer", color: "#1c1c1a", fontFamily: "'DM Sans', sans-serif" },
-  signOutBtn: { fontSize: 13, padding: "6px 14px", borderRadius: 8, border: "none", background: "transparent", cursor: "pointer", color: "#9a9890", fontFamily: "'DM Sans', sans-serif" },
-  main: { maxWidth: 720, margin: "0 auto", padding: "24px" },
-  error: { background: "#fee2e2", color: "#991b1b", borderRadius: 8, padding: "10px 14px", fontSize: 13, marginBottom: 16 },
-  statsGrid: { display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10, marginBottom: 20 },
-  statCard: { background: "#fff", border: "1px solid #eceae3", borderRadius: 10, padding: "14px 16px" },
-  statLabel: { fontSize: 11, color: "#9a9890", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4, fontWeight: 500 },
-  statValue: { fontSize: 26, fontWeight: 300, lineHeight: 1 },
-  tabRow: { display: "flex", gap: 6, marginBottom: 14, flexWrap: "wrap" },
-  tab: { fontSize: 13, padding: "5px 14px", borderRadius: 8, border: "1px solid #e0ddd6", background: "#fff", cursor: "pointer", color: "#6b6960", fontFamily: "'DM Sans', sans-serif" },
-  tabActive: { fontSize: 13, padding: "5px 14px", borderRadius: 8, border: "1px solid #1c1c1a", background: "#1c1c1a", cursor: "pointer", color: "#fff", fontFamily: "'DM Sans', sans-serif", fontWeight: 500 },
-  filterRow: { display: "flex", gap: 6, marginBottom: 16, flexWrap: "wrap" },
-  pill: { fontSize: 12, padding: "4px 12px", borderRadius: 999, border: "1px solid #e0ddd6", background: "transparent", cursor: "pointer", color: "#9a9890", fontFamily: "'DM Sans', sans-serif" },
-  pillActive: { fontSize: 12, padding: "4px 12px", borderRadius: 999, border: "1px solid #1c1c1a", background: "#1c1c1a", cursor: "pointer", color: "#fff", fontFamily: "'DM Sans', sans-serif" },
-  emptyState: { textAlign: "center", padding: "3rem", color: "#b0aea8", fontSize: 14 },
-  list: { display: "flex", flexDirection: "column", gap: 8 },
-  card: { background: "#fff", border: "1px solid #eceae3", borderLeft: "3px solid", borderRadius: "0 10px 10px 0", padding: "14px 16px", cursor: "pointer", transition: "border-color 0.15s" },
-  cardTop: { display: "flex", gap: 10, alignItems: "flex-start" },
-  avatar: { width: 34, height: 34, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 500, flexShrink: 0 },
-  cardMeta: { flex: 1, minWidth: 0 },
-  cardRow: { display: "flex", justifyContent: "space-between", gap: 8 },
-  cardSender: { fontSize: 14, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  cardDate: { fontSize: 12, color: "#b0aea8", flexShrink: 0 },
-  cardSubject: { fontSize: 13, color: "#6b6960", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginTop: 1 },
-  cardBody: { marginTop: 12, paddingTop: 12, borderTop: "1px solid #eceae3" },
-  cardSummary: { fontSize: 13, lineHeight: 1.6, color: "#3a3a38", marginBottom: 12 },
-  actionRow: { display: "flex", gap: 8 },
-  actionBtn: { fontSize: 12, padding: "5px 12px", borderRadius: 7, border: "1px solid #e0ddd6", background: "#fafaf8", cursor: "pointer", color: "#1c1c1a", fontFamily: "'DM Sans', sans-serif" },
-  actionBtnDone: { fontSize: 12, padding: "5px 12px", borderRadius: 7, border: "1px solid #dcfce7", background: "#dcfce7", cursor: "default", color: "#166534", fontFamily: "'DM Sans', sans-serif" },
-  badges: { display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap", alignItems: "center" },
-  badge: { fontSize: 11, padding: "2px 8px", borderRadius: 999, fontWeight: 500 },
-  tagBadge: { fontSize: 11, padding: "2px 8px", borderRadius: 999, background: "#f3f4f6", color: "#6b7280" },
-  acctBadge: { fontSize: 11, padding: "2px 8px", borderRadius: 999, marginLeft: "auto" },
-};
+function Thread({ id, draft, updateDraft, onBack, onSent }) {
+  const [t, setT] = useState(null);
+  const [err, setErr] = useState(null);
+  const [orders, setOrders] = useState({ loading: true });
+  const [tr, setTr] = useState({});
+
+  useEffect(() => {
+    let live = true;
+    api(`/api/thread?id=${id}`).then((d) => live && setT(d)).catch((e) => live && setErr(e.message));
+    api(`/api/orders?id=${id}`).then((d) => live && setOrders(d)).catch((e) => live && setOrders({ error: e.message }));
+    return () => { live = false; };
+  }, [id]);
+
+  if (err) return <div className="wrap"><button className="back" onClick={onBack}>← Indbakke</button><div className="msg">Kunne ikke åbne samtalen: {err}</div></div>;
+  if (!t) return <div className="wrap"><div className="msg"><span className="spin" />Henter samtalen…</div></div>;
+
+  const lang = guessLang(t.messages.filter((m) => !m.ours).map((m) => m.clean).join(" ").slice(0, 3000), t.customer.email);
+
+  const translate = async (m) => {
+    setTr((s) => ({ ...s, [m.id]: { loading: true } }));
+    try { const d = await api("/api/translate", { body: { text: m.clean || m.body } }); setTr((s) => ({ ...s, [m.id]: { text: d.da } })); }
+    catch (e) { setTr((s) => ({ ...s, [m.id]: { error: e.message } })); }
+  };
+
+  const side = <SidePanel t={t} orders={orders} />;
+
+  return (
+    <div className="wrap">
+      <button className="back" onClick={onBack}>← Indbakke</button>
+      <div className="hd">
+        <h2>{t.subject || "(intet emne)"}</h2>
+        <div className="meta">
+          <span>{t.customer.name || t.customer.email} · {t.customer.email}</span>
+          <span className="tag">{MB[t.mailbox]}</span>
+          {lang && <span className="tag">{LANGS[lang] || lang}</span>}
+        </div>
+      </div>
+      {t.messages.map((m) => {
+        const full = (m.body || "").trim();
+        const st = tr[m.id];
+        return (
+          <article key={m.id} className={"msg" + (m.ours ? " ours" : "")}>
+            <div className="mh"><b>{m.ours ? "Amaroq Glamping" : m.from.name || m.from.email}</b><span>{new Date(m.date).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span></div>
+            <div className="body">{m.clean || full}</div>
+            {m.attachments.length > 0 && <div className="att">Vedhæftet: {m.attachments.join(", ")}</div>}
+            {full.length > (m.clean || "").length + 40 && <details><summary>Vis citeret tekst</summary><div className="body">{full}</div></details>}
+            {!m.ours && lang !== "da" && !st?.text && (
+              <div className="acts"><button onClick={() => translate(m)} disabled={st?.loading}>{st?.loading ? "Oversætter…" : st?.error ? "Prøv igen" : "Oversæt til dansk"}</button></div>
+            )}
+            {st?.text && <div className="tr"><span>Dansk oversættelse</span>{st.text}</div>}
+          </article>
+        );
+      })}
+      <div className="side-inline">{side}</div>
+      <Composer t={t} draft={draft} updateDraft={updateDraft} onSent={onSent} ordersLoading={orders.loading} />
+      <PortalSide>{side}</PortalSide>
+    </div>
+  );
+}
+
+// Viser sidepanelet i højre kolonne på brede skærme.
+function PortalSide({ children }) {
+  const [el, setEl] = useState(null);
+  useEffect(() => { setEl(document.getElementById("side-slot")); }, []);
+  if (!el) return null;
+  return createPortal(children, el);
+}
+
+function SidePanel({ t, orders }) {
+  return (
+    <>
+      <div className="card"><h3>Kunde</h3><div>{t.customer.name || t.customer.email}</div><div className="small mut">{t.customer.email}</div></div>
+      <div className="card">
+        <h3>Ordrer</h3>
+        {orders.loading ? <div className="small"><span className="spin" />Slår op i Shopify…</div>
+          : orders.notConfigured ? <div className="small mut">Shopify er ikke forbundet endnu. Se Indstillinger.</div>
+          : orders.error ? <div className="small mut">Shopify svarede ikke: {orders.error}</div>
+          : !orders.orders.length ? <div className="small mut">Ingen ordrer på denne e-mail i {orders.searched.join(", ") || "butikkerne"}.</div>
+          : orders.orders.map((o) => {
+            const track = o.fulfillments.flatMap((f) => f.trackingInfo).filter((x) => x.number || x.url);
+            return (
+              <div className="ord" key={o.id}>
+                <div className="on">{safeUrl(o.adminUrl) ? <a href={o.adminUrl} target="_blank" rel="noopener noreferrer">{o.name}</a> : o.name} <span className="mut small">{o.store} · {new Date(o.createdAt).toLocaleDateString("da-DK")}</span></div>
+                <div><span className="pill">{FIN[o.displayFinancialStatus] || o.displayFinancialStatus}</span><span className="pill">{FUL[o.displayFulfillmentStatus] || o.displayFulfillmentStatus}</span>{o.cancelledAt && <span className="pill">Annulleret</span>}</div>
+                <div className="small">{o.lineItems.nodes.map((l, i) => <div key={i}>{l.quantity}× {l.title}{l.variantTitle ? " · " + l.variantTitle : ""}</div>)}</div>
+                <div className="small mut">{o.currentTotalPriceSet.shopMoney.amount} {o.currentTotalPriceSet.shopMoney.currencyCode} · {o.shippingAddress?.city || ""} {o.shippingAddress?.countryCodeV2 || ""}</div>
+                {track.map((x, i) => <div className="small" key={i}>{x.company || "Track"}: {safeUrl(x.url) ? <a href={x.url} target="_blank" rel="noopener noreferrer">{x.number || "følg pakken"}</a> : x.number}</div>)}
+              </div>
+            );
+          })}
+      </div>
+    </>
+  );
+}
+
+function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
+  const [busy, setBusy] = useState(null);
+  const [status, setStatus] = useState(null);
+  const [instr, setInstr] = useState("");
+  const [confirm, setConfirm] = useState(null);
+  const d = draft || {};
+  const from = FROM[t.mailbox];
+
+  const generate = async (instruction) => {
+    setBusy("gen"); setStatus(null);
+    try {
+      const v = await api("/api/draft", { body: { threadId: t.id, instruction, currentDraft: d.draft || "" } });
+      updateDraft(t.id, { ...v, stale: false });
+      setInstr("");
+      setStatus({ text: "Udkast klar. Læs det igennem, ret til og send." });
+    } catch (e) { setStatus({ text: "Udkastet kunne ikke laves: " + e.message }); }
+    setBusy(null);
+  };
+  const retranslate = async () => {
+    setBusy("tr");
+    try { const r = await api("/api/translate", { body: { text: d.draft } }); updateDraft(t.id, { draft_da: r.da, stale: false }); }
+    catch (e) { setStatus({ text: "Oversættelsen fejlede." }); }
+    setBusy(null);
+  };
+  const send = async (mode) => {
+    setConfirm(null); setBusy(mode); setStatus(null);
+    try {
+      const r = await api("/api/send", { body: { threadId: t.id, body: d.draft, mode } });
+      if (mode === "send") {
+        updateDraft(t.id, null); onSent(t.id);
+        setStatus({ ok: true, text: `Sendt fra ${r.from} til ${r.to}.` + (r.fallback ? " (Adressen var ikke bekræftet i Gmail, så den gik fra hovedadressen.)" : "") });
+      } else setStatus({ ok: true, text: `Kladde gemt i Gmail, fra ${r.from}.` });
+    } catch (e) { setStatus({ text: (mode === "send" ? "Svaret blev ikke sendt: " : "Kladden blev ikke gemt: ") + e.message }); }
+    setBusy(null);
+  };
+  const copy = async () => { try { await navigator.clipboard.writeText(d.draft || ""); setStatus({ text: "Svaret er kopieret." }); } catch {} };
+
+  return (
+    <section className="comp" aria-label="Svar">
+      <div className="bar">
+        <b>Svar til {t.customer.name || t.customer.email}</b>
+        {d.language_name_da && <span className="small">på {d.language_name_da}</span>}
+        <span className="sp" />
+        <button className="acc" onClick={() => generate("")} disabled={!!busy}>{busy === "gen" ? "Claude skriver…" : d.draft ? "Skriv nyt udkast" : "Skriv udkast"}</button>
+      </div>
+      <div className="in">
+        {d.summary_da && <div className="sum"><b>Kort fortalt:</b> {d.summary_da}</div>}
+        {d.needs_attention?.length > 0 && <div className="warn"><b>Tjek før du sender:</b>{d.needs_attention.map((x, i) => <div key={i}>{x}</div>)}</div>}
+        <div className="two">
+          <div>
+            <label htmlFor="draft">Svar til kunden{d.language_name_da ? ` (${d.language_name_da})` : ""}</label>
+            <textarea id="draft" value={d.draft || ""} placeholder="Tryk “Skriv udkast”, eller skriv selv." onChange={(e) => updateDraft(t.id, { draft: e.target.value, stale: !!d.draft_da })} />
+          </div>
+          <div>
+            <label htmlFor="da-draft">Dansk version, så du kan læse med</label>
+            <textarea id="da-draft" className="ro" readOnly value={d.draft_da || ""} placeholder="Den danske version kommer her." />
+            <div className="ctl">
+              <button onClick={retranslate} disabled={!d.draft || !!busy}>{busy === "tr" ? "Oversætter…" : "Opdater dansk version"}</button>
+              {d.stale && <span className="small mut">Svaret er ændret siden oversættelsen.</span>}
+            </div>
+          </div>
+        </div>
+        <div className="ctl">
+          <input type="text" value={instr} onChange={(e) => setInstr(e.target.value)} placeholder="Fortæl Claude hvad der skal ændres, fx “kortere” eller “tilbyd gratis ombytning”" />
+          <button onClick={() => generate(instr || "Gør det bedre")} disabled={!d.draft || !!busy}>Ret udkastet</button>
+        </div>
+        <div className="sendrow">
+          <span className="small mut">Sendes fra <b>{from}</b></span>
+          <span style={{ flex: 1 }} />
+          <button onClick={copy} disabled={!d.draft}>Kopiér</button>
+          <button onClick={() => setConfirm("draft")} disabled={!d.draft || !!busy}>Gem som kladde i Gmail</button>
+          <button className="pri" onClick={() => setConfirm("send")} disabled={!d.draft || !!busy}>{busy === "send" ? "Sender…" : "Send svar"}</button>
+        </div>
+        {confirm && (
+          <div className="confirm">
+            <b>{confirm === "send" ? "Send svaret nu?" : "Gem som kladde i Gmail?"}</b>
+            <div className="small">Til: {t.customer.email} · Fra: {from} · I tråden “{t.subject}”</div>
+            <div className="ctl">
+              <button className="pri" onClick={() => send(confirm)}>{confirm === "send" ? "Ja, send" : "Ja, gem kladde"}</button>
+              <button onClick={() => setConfirm(null)}>Fortryd</button>
+            </div>
+          </div>
+        )}
+        {status && <div className={"status" + (status.ok ? " okt" : "")}>{status.text}</div>}
+      </div>
+    </section>
+  );
+}
+
+function Settings({ settings, onBack }) {
+  const gh = "https://github.com/kontakt317/amaroq-inbox/edit/main/content/";
+  return (
+    <div className="wrap set">
+      <button className="back" onClick={onBack}>← Indbakke</button>
+      <h2>Indstillinger</h2>
+      <p className="mut">Det her er, hvad Claude læser, hver gang den skriver et udkast. Ret teksterne på GitHub. Ændringerne er live et par minutter efter.</p>
+      {!settings ? <p><span className="spin" />Henter…</p> : <>
+        <h3>Vidensbase</h3>
+        <p className="small"><a href={gh + "vidensbase.md"} target="_blank" rel="noopener noreferrer">Ret vidensbasen på GitHub</a></p>
+        <pre>{settings.kb || "(tom)"}</pre>
+        <h3>Tone</h3>
+        <p className="small"><a href={gh + "tone.md"} target="_blank" rel="noopener noreferrer">Ret tonen på GitHub</a></p>
+        <pre>{settings.tone || "(tom)"}</pre>
+        <h3>Afsenderadresser</h3>
+        <p>Svar sendes automatisk fra den adresse, kunden skrev til: .dk-mails fra kontakt@amaroq-glamping.dk, .se-mails fra kontakt@amaroq-glamping.se og resten fra kontakt@amaroq-glamping.de.</p>
+        <h3>Shopify</h3>
+        <p>{settings.stores.length ? `Forbundne butikker: ${settings.stores.join(", ")}.` : "Ingen butikker forbundet endnu. Ordreopslag kræver adgangsnøgler i Vercel (se README)."}</p>
+        <p className="small mut">Model: {settings.model} · Logget ind som {settings.user}</p>
+      </>}
+    </div>
+  );
+}

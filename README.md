@@ -1,3 +1,15 @@
+# Amaroq Inbox
+
+Kundeservice for alle Amaroq-indbakker (.de, .dk, .se) ét sted.
+
+- Log ind med **kontakt@amaroq-glamping.de**. .dk og .se videresender deres mails dertil.
+- Claude skriver udkast på kundens sprog med dansk oversættelse ved siden af.
+- Svar sendes direkte fra appen og automatisk fra den adresse kunden skrev til (kræver at adressen er bekræftet under Gmail → Indstillinger → Konti → "Send mail som").
+- Vidensbase og tone ligger i `content/vidensbase.md` og `content/tone.md`. Ret dem her på GitHub.
+- Shopify-ordrer vises, hvis butikkerne er sat op med miljøvariabler i Vercel (se `.env.local.example`).
+
+---
+
 # Amaroq Inbox – Opsætningsvejledning
 
 En webapp der henter og triagerer emails fra dine Amaroq Gmail-konti automatisk med AI.
