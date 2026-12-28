@@ -168,6 +168,20 @@ function Thread({ id, draft, updateDraft, onBack, onSent, onUnread, onArchived }
   const [err, setErr] = useState(null);
   const [orders, setOrders] = useState({ loading: true });
   const [tr, setTr] = useState({});
+  const [open, setOpen] = useState({});
+  const [ov, setOv] = useState(null);
+  const [ovState, setOvState] = useState("idle");
+  const lastId = t?.messages?.[t.messages.length - 1]?.id || "";
+  const makeOverview = useCallback(async () => {
+    setOvState("loading");
+    try { const v = await api("/api/summary", { body: { threadId: id } }); setOv(v); saveOverview(id, v); setOvState("idle"); }
+    catch (e) { setOvState("error:" + e.message); }
+  }, [id]);
+  useEffect(() => {
+    if (!lastId) return;
+    const cached = loadOverviews()[id];
+    if (cached && cached.lastMessageId === lastId && cached.messages) setOv(cached); else makeOverview();
+  }, [id, lastId, makeOverview]);
 
   useEffect(() => {
     let live = true;
@@ -201,24 +215,47 @@ function Thread({ id, draft, updateDraft, onBack, onSent, onUnread, onArchived }
           {lang && <span className="tag">{LANGS[lang] || lang}</span>}
         </div>
       </div>
-      {t.messages.map((m) => {
+      <div className="bars">
+      {t.messages.map((m, idx) => {
         const full = (m.body || "").trim();
         const st = tr[m.id];
+        const isLast = idx === t.messages.length - 1;
+        const expanded = open[m.id] ?? isLast;
+        const short = ov?.messages?.[m.id];
         return (
-          <article key={m.id} className={"msg" + (m.ours ? " ours" : "")}>
-            <div className="mh"><b>{m.ours ? "Amaroq Glamping" : m.from.name || m.from.email}</b><span>{new Date(m.date).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span></div>
-            <div className="body">{m.clean || full}</div>
-            {m.attachments.length > 0 && <div className="att">Vedhæftet: {m.attachments.join(", ")}</div>}
-            {full.length > (m.clean || "").length + 40 && <details><summary>Vis citeret tekst</summary><div className="body">{full}</div></details>}
-            {!m.ours && lang !== "da" && !st?.text && (
-              <div className="acts"><button onClick={() => translate(m)} disabled={st?.loading}>{st?.loading ? "Oversætter…" : st?.error ? "Prøv igen" : "Oversæt til dansk"}</button></div>
+          <article key={m.id} className={"bar" + (m.ours ? " ours" : "") + (expanded ? " open" : "")}>
+            <button className="barh" aria-expanded={expanded} onClick={() => setOpen((o) => ({ ...o, [m.id]: !expanded }))}>
+              <span className={"who2" + (m.ours ? " us" : "")}>{m.ours ? "Amaroq" : (m.from.name || m.from.email).split(" ")[0]}</span>
+              <span className="bsum">{short || (ovState === "loading" ? <span className="mut">…</span> : (m.clean || full).slice(0, 90))}</span>
+              {m.attachments.length > 0 && <span className="mut small" title={m.attachments.join(", ")}>📎</span>}
+              <span className="bdate">{new Date(m.date).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+              <span className="chev" aria-hidden="true">{expanded ? "▾" : "▸"}</span>
+            </button>
+            {expanded && (
+              <div className="barb">
+                <div className="mh"><b>{m.ours ? "Amaroq Glamping" : m.from.name || m.from.email}</b>{!m.ours && <span>{m.from.email}</span>}</div>
+                <div className="body">{m.clean || full}</div>
+                {m.attachments.length > 0 && <div className="att">Vedhæftet: {m.attachments.join(", ")}</div>}
+                {full.length > (m.clean || "").length + 40 && <details><summary>Vis citeret tekst</summary><div className="body">{full}</div></details>}
+                {!m.ours && lang !== "da" && !st?.text && (
+                  <div className="acts"><button onClick={() => translate(m)} disabled={st?.loading}>{st?.loading ? "Oversætter…" : st?.error ? "Prøv igen" : "Oversæt til dansk"}</button></div>
+                )}
+                {st?.text && <div className="tr"><span>Dansk oversættelse</span>{st.text}</div>}
+              </div>
             )}
-            {st?.text && <div className="tr"><span>Dansk oversættelse</span>{st.text}</div>}
           </article>
         );
       })}
+      </div>
+      {t.messages.length > 2 && (
+        <div className="small" style={{ marginTop: 6 }}>
+          <button className="linkbtn" onClick={() => setOpen(Object.fromEntries(t.messages.map((m) => [m.id, true])))}>Fold alle ud</button>
+          {" · "}
+          <button className="linkbtn" onClick={() => setOpen(Object.fromEntries(t.messages.map((m) => [m.id, false])))}>Fold alle sammen</button>
+        </div>
+      )}
       <div className="side-inline">{side}</div>
-      <Overview t={t} />
+      <Overview ov={ov} state={ovState} make={makeOverview} />
       <Composer t={t} draft={draft} updateDraft={updateDraft} onSent={onSent} ordersLoading={orders.loading} />
       <PortalSide>{side}</PortalSide>
     </div>
@@ -234,19 +271,7 @@ function saveOverview(id, v) {
   } catch {}
 }
 
-function Overview({ t }) {
-  const lastId = t.messages[t.messages.length - 1]?.id || "";
-  const [ov, setOv] = useState(null);
-  const [state, setState] = useState("idle");
-  const make = useCallback(async () => {
-    setState("loading");
-    try { const v = await api("/api/summary", { body: { threadId: t.id } }); setOv(v); saveOverview(t.id, v); setState("idle"); }
-    catch (e) { setState("error:" + e.message); }
-  }, [t.id]);
-  useEffect(() => {
-    const cached = loadOverviews()[t.id];
-    if (cached && cached.lastMessageId === lastId) setOv(cached); else make();
-  }, [t.id, lastId, make]);
+function Overview({ ov, state, make }) {
   return (
     <section className="ov" aria-label="Overblik på dansk">
       <div className="ovh">
