@@ -41,7 +41,7 @@ export default async function handler(req, res) {
         threads.push({
           id: r.data.id,
           subject: header(msgs[0], "Subject") || "(intet emne)",
-          snippet: last.snippet || "",
+          snippet: (last.snippet || "").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"),
           date: new Date(Number(last.internalDate)).toISOString(),
           fromUs,
           customer: custAddr || { name: "", email: "" },
