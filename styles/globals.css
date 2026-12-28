@@ -104,3 +104,8 @@ a{color:var(--acc)}
 .login div{max-width:420px}
 .login h1{font-size:40px;line-height:1.05;margin:0 0 12px;font-weight:600}
 .login button{background:#F2EFEC;color:#2D3636;border:0;font-weight:600;margin-top:16px}
+
+.kbedit{min-height:420px;font:14px/1.55 Jost,system-ui,sans-serif}
+.linkbtn{border:0;background:transparent;color:var(--acc);padding:4px 0;min-height:32px}
+.addfact{margin-top:12px;padding:12px;border-radius:10px;background:var(--soft)}
+.addfact label{font-size:13px;font-weight:600}

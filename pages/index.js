@@ -39,7 +39,7 @@ async function api(url, opts) {
   const r = await fetch(url, opts && opts.body ? { method: "POST", headers: { "Content-Type": "application/json" }, ...opts, body: JSON.stringify(opts.body) } : opts);
   const d = await r.json().catch(() => ({}));
   if (r.status === 401) { const e = new Error("Du skal logge ind igen"); e.auth = true; throw e; }
-  if (!r.ok) throw new Error(d.error || "Noget gik galt");
+  if (!r.ok) { const e = new Error(d.error || "Noget gik galt"); e.reason = d.reason; throw e; }
   return d;
 }
 
@@ -91,7 +91,8 @@ function Inbox({ session }) {
     }
   }, []);
   useEffect(() => { loadList(); const t = setInterval(loadList, 120000); return () => clearInterval(t); }, [loadList]);
-  useEffect(() => { api("/api/settings").then(setSettings).catch(() => {}); }, []);
+  const loadSettings = useCallback(() => api("/api/settings").then(setSettings).catch(() => {}), []);
+  useEffect(() => { loadSettings(); }, [loadSettings]);
 
   const count = (k) => threads.filter((t) => (k === "all" || t.mailbox === k) && (!onlyWaiting || !t.fromUs)).length;
   const ql = q.toLowerCase();
@@ -150,7 +151,7 @@ function Inbox({ session }) {
         </section>
 
         <section className="col main" aria-label="Samtale">
-          {view === "set" ? <Settings settings={settings} onBack={() => setView("inbox")} />
+          {view === "set" ? <Settings settings={settings} reload={loadSettings} onBack={() => setView("inbox")} />
             : sel ? <Thread key={sel} id={sel} draft={drafts[sel]} updateDraft={updateDraft} onBack={() => setSel(null)} onSent={markReplied} />
             : <div className="wrap"><div className="empty">Vælg en samtale til venstre. Kunder, der venter på svar, står øverst.</div></div>}
         </section>
@@ -328,6 +329,7 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
           <button onClick={() => setConfirm("draft")} disabled={!d.draft || !!busy}>Gem som kladde i Gmail</button>
           <button className="pri" onClick={() => setConfirm("send")} disabled={!d.draft || !!busy}>{busy === "send" ? "Sender…" : "Send svar"}</button>
         </div>
+        <AddFact />
         {confirm && (
           <div className="confirm">
             <b>{confirm === "send" ? "Send svaret nu?" : "Gem som kladde i Gmail?"}</b>
@@ -344,25 +346,78 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
   );
 }
 
-function Settings({ settings, onBack }) {
-  const gh = "https://github.com/kontakt317/amaroq-inbox/edit/main/content/";
+const REASONS = {
+  no_scope: "Appen har ikke fået lov til at gemme i Google Drive endnu. Log ud og ind igen, og godkend adgangen til Drive.",
+  drive_api_off: "Google Drive API er ikke slået til i jeres Google Cloud-projekt endnu.",
+  no_session: "Log ind igen.",
+  error: "Google Drive svarede ikke. Prøv igen om lidt.",
+};
+
+function AddFact() {
+  const [open, setOpen] = useState(false);
+  const [fact, setFact] = useState("");
+  const [st, setSt] = useState(null);
+  const add = async () => {
+    if (!fact.trim()) return;
+    setSt({ busy: true });
+    try { await api("/api/settings", { body: { fact } }); setFact(""); setSt({ ok: true, text: "Tilføjet til vidensbasen. Claude bruger det fra næste udkast." }); }
+    catch (e) { setSt({ text: REASONS[e.reason] || "Kunne ikke gemme: " + e.message }); }
+  };
+  if (!open) return <div className="ctl"><button className="linkbtn" onClick={() => setOpen(true)}>+ Tilføj noget til vidensbasen</button></div>;
+  return (
+    <div className="addfact">
+      <label htmlFor="fact">Ny viden til Claude (skriv på dansk, fx “Reservestænger til Medium koster 399 kr.”)</label>
+      <div className="ctl" style={{ marginTop: 4 }}>
+        <input id="fact" type="text" value={fact} onChange={(e) => setFact(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+        <button className="pri" onClick={add} disabled={!fact.trim() || st?.busy}>{st?.busy ? "Gemmer…" : "Tilføj"}</button>
+        <button onClick={() => { setOpen(false); setSt(null); }}>Luk</button>
+      </div>
+      {st?.text && <div className={"status" + (st.ok ? " okt" : "")}>{st.text}</div>}
+    </div>
+  );
+}
+
+function Settings({ settings, reload, onBack }) {
+  const [kb, setKb] = useState(null);
+  const [tone, setTone] = useState(null);
+  const [st, setSt] = useState({});
+  useEffect(() => { if (settings) { setKb((v) => (v === null ? settings.kb : v)); setTone((v) => (v === null ? settings.tone : v)); } }, [settings]);
+  const save = async (key, text) => {
+    setSt((s) => ({ ...s, [key]: { busy: true } }));
+    try { await api("/api/settings", { body: { key, text } }); setSt((s) => ({ ...s, [key]: { ok: true, text: "Gemt. Claude bruger det fra næste udkast." } })); reload(); }
+    catch (e) { setSt((s) => ({ ...s, [key]: { text: REASONS[e.reason] || "Kunne ikke gemme: " + e.message } })); }
+  };
+  const block = (key, title, help, val, setVal, orig) => (
+    <>
+      <h3>{title}</h3>
+      <p className="small mut">{help}</p>
+      <textarea className="kbedit" value={val ?? ""} onChange={(e) => setVal(e.target.value)} readOnly={!settings.editable} />
+      <div className="ctl">
+        <button className="pri" onClick={() => save(key, val)} disabled={!settings.editable || st[key]?.busy || val === orig}>{st[key]?.busy ? "Gemmer…" : "Gem"}</button>
+        {val !== orig && <button onClick={() => setVal(orig)}>Fortryd ændringer</button>}
+        {st[key]?.text && <span className={"small" + (st[key].ok ? " okt" : "")}>{st[key].text}</span>}
+      </div>
+    </>
+  );
   return (
     <div className="wrap set">
       <button className="back" onClick={onBack}>← Indbakke</button>
       <h2>Indstillinger</h2>
-      <p className="mut">Det her er, hvad Claude læser, hver gang den skriver et udkast. Ret teksterne på GitHub. Ændringerne er live et par minutter efter.</p>
+      <p className="mut">Claude læser vidensbasen og tonen, hver gang den skriver et udkast. Ret direkte her og tryk Gem.</p>
       {!settings ? <p><span className="spin" />Henter…</p> : <>
-        <h3>Vidensbase</h3>
-        <p className="small"><a href={gh + "vidensbase.md"} target="_blank" rel="noopener noreferrer">Ret vidensbasen på GitHub</a></p>
-        <pre>{settings.kb || "(tom)"}</pre>
-        <h3>Tone</h3>
-        <p className="small"><a href={gh + "tone.md"} target="_blank" rel="noopener noreferrer">Ret tonen på GitHub</a></p>
-        <pre>{settings.tone || "(tom)"}</pre>
+        {!settings.editable && (
+          <div className="warn">
+            {REASONS[settings.reason] || REASONS.error} Indtil da kan teksterne ikke redigeres her, men Claude bruger stadig standardteksten.
+            {settings.reason === "no_scope" && <div className="ctl"><button className="pri" onClick={() => signIn("google")}>Log ind igen</button></div>}
+          </div>
+        )}
+        {block("kb", "Vidensbase", "Fakta Claude må bruge: priser, levering, retur, produkter. Skriv på dansk.", kb, setKb, settings.kb)}
+        {block("tone", "Tone", "Hvordan svarene skal lyde: hilsner, du/Sie, afslutninger.", tone, setTone, settings.tone)}
         <h3>Afsenderadresser</h3>
         <p>Svar sendes automatisk fra den adresse, kunden skrev til: .dk-mails fra kontakt@amaroq-glamping.dk, .se-mails fra kontakt@amaroq-glamping.se og resten fra kontakt@amaroq-glamping.de.</p>
         <h3>Shopify</h3>
-        <p>{settings.stores.length ? `Forbundne butikker: ${settings.stores.join(", ")}.` : "Ingen butikker forbundet endnu. Ordreopslag kræver adgangsnøgler i Vercel (se README)."}</p>
-        <p className="small mut">Model: {settings.model} · Logget ind som {settings.user}</p>
+        <p>{settings.stores.length ? `Forbundne butikker: ${settings.stores.join(", ")}.` : "Ingen butikker forbundet endnu. Ordreopslag kræver adgangsnøgler i Vercel."}</p>
+        <p className="small mut">Teksterne gemmes i Google Drive som amaroq-inbox-vidensbase.md og amaroq-inbox-tone.md. Model: {settings.model} · Logget ind som {settings.user}</p>
       </>}
     </div>
   );

@@ -1,7 +1,8 @@
 import { gmailFor, sendError } from "../../lib/google";
 import { loadThread, orderNumbers } from "../../lib/thread";
 import { findOrders, configuredStores } from "../../lib/shopify";
-import { ask, parseJson, readContent } from "../../lib/claude";
+import { ask, parseJson } from "../../lib/claude";
+import { loadText } from "../../lib/kb";
 
 const FIN = { PAID: "betalt", PENDING: "afventer betaling", REFUNDED: "refunderet", PARTIALLY_REFUNDED: "delvist refunderet", AUTHORIZED: "autoriseret", VOIDED: "annulleret" };
 const FUL = { FULFILLED: "afsendt", UNFULFILLED: "ikke afsendt", PARTIALLY_FULFILLED: "delvist afsendt", IN_PROGRESS: "under behandling", ON_HOLD: "på hold" };
@@ -34,6 +35,7 @@ export default async function handler(req, res) {
         console.error(e);
       }
     }
+    const [kb, tone] = await Promise.all([loadText(req, res, "kb"), loadText(req, res, "tone")]);
     const thread = t.messages
       .slice(-8)
       .map((m) => `--- ${m.ours ? "AMAROQ (os)" : "KUNDE " + (m.from.name || m.from.email)} · ${m.date}\n${m.clean.slice(0, 2500)}${m.attachments.length ? "\n[Vedhæftet: " + m.attachments.join(", ") + "]" : ""}`)
@@ -49,10 +51,10 @@ OPGAVE: Skriv et svar på kundens seneste henvendelse i tråden nedenfor.
 - Afslut med "Venlig hilsen / Amaroq Glamping" oversat naturligt til kundens sprog.
 
 VIDENSBASE:
-${readContent("vidensbase.md") || "(tom)"}
+${kb.text || "(tom)"}
 
 TONE:
-${readContent("tone.md") || "(ingen)"}
+${tone.text || "(ingen)"}
 
 ORDREDATA FRA SHOPIFY:
 ${ordersText(orders)}
