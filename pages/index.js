@@ -203,6 +203,23 @@ function Thread({ id, draft, updateDraft, onBack, onSent, onUnread, onArchived }
 
   const side = <SidePanel t={t} orders={orders} />;
 
+  const renderMail = (m) => {
+    const full = (m.body || "").trim();
+    const st = tr[m.id];
+    return (
+      <div className="barb">
+        <div className="mh"><b>{m.ours ? "Amaroq Glamping" : m.from.name || m.from.email}</b>{!m.ours && <span>{m.from.email}</span>}<span>{new Date(m.date).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span></div>
+        <div className="body">{m.clean || full}</div>
+        {m.attachments.length > 0 && <div className="att">Vedhæftet: {m.attachments.join(", ")}</div>}
+        {full.length > (m.clean || "").length + 40 && <details><summary>Vis citeret tekst</summary><div className="body">{full}</div></details>}
+        {!m.ours && lang !== "da" && !st?.text && (
+          <div className="acts"><button onClick={() => translate(m)} disabled={st?.loading}>{st?.loading ? "Oversætter…" : st?.error ? "Prøv igen" : "Oversæt til dansk"}</button></div>
+        )}
+        {st?.text && <div className="tr"><span>Dansk oversættelse</span>{st.text}</div>}
+      </div>
+    );
+  };
+
   return (
     <div className="wrap">
       <button className="back" onClick={onBack}>← Indbakke</button>
@@ -215,47 +232,8 @@ function Thread({ id, draft, updateDraft, onBack, onSent, onUnread, onArchived }
           {lang && <span className="tag">{LANGS[lang] || lang}</span>}
         </div>
       </div>
-      <div className="bars">
-      {t.messages.map((m, idx) => {
-        const full = (m.body || "").trim();
-        const st = tr[m.id];
-        const isLast = idx === t.messages.length - 1;
-        const expanded = open[m.id] ?? isLast;
-        const short = ov?.messages?.[m.id];
-        return (
-          <article key={m.id} className={"bar" + (m.ours ? " ours" : "") + (expanded ? " open" : "")}>
-            <button className="barh" aria-expanded={expanded} onClick={() => setOpen((o) => ({ ...o, [m.id]: !expanded }))}>
-              <span className={"who2" + (m.ours ? " us" : "")}>{m.ours ? "Amaroq" : (m.from.name || m.from.email).split(" ")[0]}</span>
-              <span className="bsum">{short || (ovState === "loading" ? <span className="mut">…</span> : (m.clean || full).slice(0, 90))}</span>
-              {m.attachments.length > 0 && <span className="mut small" title={m.attachments.join(", ")}>📎</span>}
-              <span className="bdate">{new Date(m.date).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
-              <span className="chev" aria-hidden="true">{expanded ? "▾" : "▸"}</span>
-            </button>
-            {expanded && (
-              <div className="barb">
-                <div className="mh"><b>{m.ours ? "Amaroq Glamping" : m.from.name || m.from.email}</b>{!m.ours && <span>{m.from.email}</span>}</div>
-                <div className="body">{m.clean || full}</div>
-                {m.attachments.length > 0 && <div className="att">Vedhæftet: {m.attachments.join(", ")}</div>}
-                {full.length > (m.clean || "").length + 40 && <details><summary>Vis citeret tekst</summary><div className="body">{full}</div></details>}
-                {!m.ours && lang !== "da" && !st?.text && (
-                  <div className="acts"><button onClick={() => translate(m)} disabled={st?.loading}>{st?.loading ? "Oversætter…" : st?.error ? "Prøv igen" : "Oversæt til dansk"}</button></div>
-                )}
-                {st?.text && <div className="tr"><span>Dansk oversættelse</span>{st.text}</div>}
-              </div>
-            )}
-          </article>
-        );
-      })}
-      </div>
-      {t.messages.length > 2 && (
-        <div className="small" style={{ marginTop: 6 }}>
-          <button className="linkbtn" onClick={() => setOpen(Object.fromEntries(t.messages.map((m) => [m.id, true])))}>Fold alle ud</button>
-          {" · "}
-          <button className="linkbtn" onClick={() => setOpen(Object.fromEntries(t.messages.map((m) => [m.id, false])))}>Fold alle sammen</button>
-        </div>
-      )}
       <div className="side-inline">{side}</div>
-      <Overview ov={ov} state={ovState} make={makeOverview} />
+      <Overview ov={ov} state={ovState} make={makeOverview} messages={t.messages} open={open} setOpen={setOpen} renderMail={renderMail} />
       <Composer t={t} draft={draft} updateDraft={updateDraft} onSent={onSent} ordersLoading={orders.loading} />
       <PortalSide>{side}</PortalSide>
     </div>
@@ -271,7 +249,7 @@ function saveOverview(id, v) {
   } catch {}
 }
 
-function Overview({ ov, state, make }) {
+function Overview({ ov, state, make, messages, open, setOpen, renderMail }) {
   return (
     <section className="ov" aria-label="Overblik på dansk">
       <div className="ovh">
@@ -281,21 +259,41 @@ function Overview({ ov, state, make }) {
         <button className="ovbtn" onClick={make} disabled={state === "loading"} aria-label="Lav overblikket igen" title="Lav overblikket igen">↻</button>
       </div>
       {state.startsWith("error") && <div className="small">Overblikket kunne ikke laves: {state.slice(6)}</div>}
-      {!ov && state === "loading" && <div className="small mut"><span className="spin" />Et øjeblik…</div>}
-      {ov && (
-        <div style={{ opacity: state === "loading" ? 0.5 : 1 }}>
-          <p className="ovsum">{ov.summary}</p>
-          {ov.timeline.length > 0 && <>
-            <div className="ovt">Forløb</div>
-            <div className="ovl">{ov.timeline.map((x, i) => <div key={i}><span className="mut">{x.date} ·</span> {x.text}</div>)}</div>
-          </>}
-          {ov.todo.length > 0 && <>
-            <div className="ovt">Det venter på os</div>
-            <ul className="ovtodo">{ov.todo.map((x, i) => <li key={i}>{x}</li>)}</ul>
-          </>}
-          {ov.tags.length > 0 && <div className="tags">{ov.tags.map((x, i) => <span key={i} className={"ovtag " + x.kind}>{x.label}</span>)}</div>}
+      <div style={{ opacity: state === "loading" && ov ? 0.6 : 1 }}>
+        {ov ? <p className="ovsum">{ov.summary}</p> : state === "loading" && <p className="ovsum mut"><span className="spin" />Claude skriver et overblik…</p>}
+        <div className="ovt">Forløb <span className="mut small" style={{ fontWeight: 400 }}>· klik for at læse mailen</span></div>
+        <div className="flow">
+          {messages.map((m, i) => {
+            const isLast = i === messages.length - 1;
+            const expanded = open[m.id] ?? false;
+            const short = ov?.messages?.[m.id];
+            return (
+              <div key={m.id} className={"fl" + (expanded ? " open" : "") + (m.ours ? " ours" : "")}>
+                <button className="flh" aria-expanded={expanded} onClick={() => setOpen((o) => ({ ...o, [m.id]: !expanded }))}>
+                  <span className="chev" aria-hidden="true">{expanded ? "▾" : "▸"}</span>
+                  <span className="fdate">{new Date(m.date).toLocaleDateString("da-DK", { day: "numeric", month: "short" })}</span>
+                  <span className={"who2" + (m.ours ? " us" : "")}>{m.ours ? "Amaroq" : (m.from.name || m.from.email).split(" ")[0]}</span>
+                  <span className="bsum">{short || (m.clean || m.body || "").replace(/\s+/g, " ").slice(0, 110)}</span>
+                  {m.attachments.length > 0 && <span className="mut small" title={m.attachments.join(", ")}>📎</span>}
+                  {isLast && <span className="newest">nyeste</span>}
+                </button>
+                {expanded && renderMail(m)}
+              </div>
+            );
+          })}
         </div>
-      )}
+        {messages.length > 2 && (
+          <div className="small" style={{ marginTop: 4 }}>
+            <button className="linkbtn" onClick={() => setOpen(Object.fromEntries(messages.map((m) => [m.id, true])))}>Fold alle ud</button>{" · "}
+            <button className="linkbtn" onClick={() => setOpen({})}>Fold alle sammen</button>
+          </div>
+        )}
+        {ov?.todo?.length > 0 && <>
+          <div className="ovt">Det venter på os</div>
+          <ul className="ovtodo">{ov.todo.map((x, i) => <li key={i}>{x}</li>)}</ul>
+        </>}
+        {ov?.tags?.length > 0 && <div className="tags">{ov.tags.map((x, i) => <span key={i} className={"ovtag " + x.kind}>{x.label}</span>)}</div>}
+      </div>
     </section>
   );
 }

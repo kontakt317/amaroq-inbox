@@ -148,3 +148,12 @@ a{color:var(--acc)}
 .barb .acts{margin-top:8px}.barb .acts button{min-height:32px;padding:3px 10px;font-size:13px}
 .barb details{margin-top:6px;font-size:13px}
 @media(max-width:600px){.bdate{display:none}}
+.flow{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:4px}
+.fl+.fl{border-top:1px solid var(--line)}
+.fl.ours{background:var(--soft)}
+.flh{display:flex;align-items:center;gap:10px;width:100%;border:0;border-radius:0;background:transparent;text-align:left;padding:8px 12px;min-height:42px}
+.flh:hover{background:var(--soft)}.fl.ours .flh:hover{background:var(--line)}
+.fdate{flex:none;width:52px;font-size:13px;color:var(--mut)}
+.fl.open .bsum{font-weight:600;white-space:normal}
+.newest{flex:none;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--acc);color:var(--acc)}
+.fl .barb{border-top:1px dashed var(--line);background:var(--panel)}
