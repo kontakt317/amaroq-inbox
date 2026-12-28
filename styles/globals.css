@@ -110,3 +110,7 @@ a{color:var(--acc)}
 .addfact{margin-top:12px;padding:12px;border-radius:10px;background:var(--soft)}
 .addfact label{font-size:13px;font-weight:600}
 .ship{margin-top:4px;padding-top:4px;border-top:1px dashed var(--line)}
+.thr.unread .nm,.thr.unread .sub{font-weight:700}
+.thr.unread .nm::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc);margin-right:6px;vertical-align:1px}
+.tacts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.tacts button{min-height:34px;padding:5px 12px;font-size:14px}

@@ -99,7 +99,9 @@ function Inbox({ session }) {
   const visible = threads.filter((t) => (mb === "all" || t.mailbox === mb) && (!onlyWaiting || !t.fromUs) &&
     (!ql || `${t.customer.name} ${t.customer.email} ${t.subject} ${t.snippet}`.toLowerCase().includes(ql)));
 
-  const markReplied = (id) => setThreads((ts) => ts.map((t) => (t.id === id ? { ...t, fromUs: true } : t)));
+  const markReplied = (id) => setThreads((ts) => ts.map((t) => (t.id === id ? { ...t, fromUs: true, unread: false } : t)));
+  const setUnread = (id, unread) => setThreads((ts) => ts.map((t) => (t.id === id ? { ...t, unread } : t)));
+  const removeThread = (id) => { setThreads((ts) => ts.filter((t) => t.id !== id)); setSel(null); };
 
   return (
     <>
@@ -135,7 +137,7 @@ function Inbox({ session }) {
             : !threads.length && listState.loading ? <div className="empty"><span className="spin" />Henter mails…</div>
             : !visible.length ? <div className="empty">{onlyWaiting ? "Alle kunder her har fået svar." : "Ingen samtaler her."}</div>
             : visible.map((t) => (
-              <button key={t.id} className="thr" aria-current={sel === t.id} onClick={() => { setSel(t.id); setView("inbox"); }}>
+              <button key={t.id} className={"thr" + (t.unread ? " unread" : "")} aria-current={sel === t.id} onClick={() => { setSel(t.id); setView("inbox"); }}>
                 <div className="l1"><span className="nm">{t.customer.name || t.customer.email}</span><span className="dt">{fmtDate(t.date)}</span></div>
                 <div className="sub">{t.subject}</div>
                 <div className="sn">{t.snippet}</div>
@@ -152,7 +154,7 @@ function Inbox({ session }) {
 
         <section className="col main" aria-label="Samtale">
           {view === "set" ? <Settings settings={settings} reload={loadSettings} onBack={() => setView("inbox")} />
-            : sel ? <Thread key={sel} id={sel} draft={drafts[sel]} updateDraft={updateDraft} onBack={() => setSel(null)} onSent={markReplied} />
+            : sel ? <Thread key={sel} id={sel} draft={drafts[sel]} updateDraft={updateDraft} onBack={() => setSel(null)} onSent={markReplied} onUnread={setUnread} onArchived={removeThread} />
             : <div className="wrap"><div className="empty">Vælg en samtale til venstre. Kunder, der venter på svar, står øverst.</div></div>}
         </section>
         <aside className="col side" id="side-slot" aria-label="Kunde og ordrer" />
@@ -161,7 +163,7 @@ function Inbox({ session }) {
   );
 }
 
-function Thread({ id, draft, updateDraft, onBack, onSent }) {
+function Thread({ id, draft, updateDraft, onBack, onSent, onUnread, onArchived }) {
   const [t, setT] = useState(null);
   const [err, setErr] = useState(null);
   const [orders, setOrders] = useState({ loading: true });
@@ -190,6 +192,7 @@ function Thread({ id, draft, updateDraft, onBack, onSent }) {
   return (
     <div className="wrap">
       <button className="back" onClick={onBack}>← Indbakke</button>
+      <ThreadActions t={t} setT={setT} onUnread={onUnread} onArchived={onArchived} />
       <div className="hd">
         <h2>{t.subject || "(intet emne)"}</h2>
         <div className="meta">
@@ -217,6 +220,29 @@ function Thread({ id, draft, updateDraft, onBack, onSent }) {
       <div className="side-inline">{side}</div>
       <Composer t={t} draft={draft} updateDraft={updateDraft} onSent={onSent} ordersLoading={orders.loading} />
       <PortalSide>{side}</PortalSide>
+    </div>
+  );
+}
+
+function ThreadActions({ t, setT, onUnread, onArchived }) {
+  const [busy, setBusy] = useState(null);
+  const [err, setErr] = useState(null);
+  const act = async (action) => {
+    setBusy(action); setErr(null);
+    try {
+      await api("/api/thread-action", { body: { threadId: t.id, action } });
+      if (action === "archive") return onArchived(t.id);
+      const unread = action === "unread";
+      setT({ ...t, unread }); onUnread(t.id, unread);
+    } catch (e) { setErr(e.reason === "no_scope" ? "scope" : e.message); }
+    setBusy(null);
+  };
+  return (
+    <div className="tacts">
+      <button onClick={() => act(t.unread ? "read" : "unread")} disabled={!!busy}>{busy === "read" || busy === "unread" ? "…" : t.unread ? "Markér som læst" : "Markér som ulæst"}</button>
+      <button onClick={() => act("archive")} disabled={!!busy} title="Arkiverer tråden i Gmail. Den kommer tilbage, hvis kunden skriver igen.">{busy === "archive" ? "Arkiverer…" : "Intet svar nødvendigt"}</button>
+      {err === "scope" ? <span className="small">Appen skal have en ny tilladelse. <button className="linkbtn" onClick={() => signIn("google")}>Log ind igen</button></span>
+        : err && <span className="small">Det lykkedes ikke: {err}</span>}
     </div>
   );
 }

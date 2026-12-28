@@ -14,6 +14,7 @@ export default async function handler(req, res) {
       subject: t.subject,
       mailbox: t.mailbox,
       customer: t.customer,
+      unread: t.messages.some((m) => m.labelIds.includes("UNREAD")),
       messages: t.messages.map((m) => ({
         id: m.id,
         from: m.from,
