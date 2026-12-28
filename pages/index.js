@@ -218,9 +218,60 @@ function Thread({ id, draft, updateDraft, onBack, onSent, onUnread, onArchived }
         );
       })}
       <div className="side-inline">{side}</div>
+      <Overview t={t} />
       <Composer t={t} draft={draft} updateDraft={updateDraft} onSent={onSent} ordersLoading={orders.loading} />
       <PortalSide>{side}</PortalSide>
     </div>
+  );
+}
+
+function loadOverviews() { try { return JSON.parse(localStorage.getItem("amq-overview") || "{}"); } catch { return {}; } }
+function saveOverview(id, v) {
+  try {
+    const all = loadOverviews(); all[id] = v;
+    const keys = Object.keys(all); if (keys.length > 200) keys.slice(0, keys.length - 200).forEach((k) => delete all[k]);
+    localStorage.setItem("amq-overview", JSON.stringify(all));
+  } catch {}
+}
+
+function Overview({ t }) {
+  const lastId = t.messages[t.messages.length - 1]?.id || "";
+  const [ov, setOv] = useState(null);
+  const [state, setState] = useState("idle");
+  const make = useCallback(async () => {
+    setState("loading");
+    try { const v = await api("/api/summary", { body: { threadId: t.id } }); setOv(v); saveOverview(t.id, v); setState("idle"); }
+    catch (e) { setState("error:" + e.message); }
+  }, [t.id]);
+  useEffect(() => {
+    const cached = loadOverviews()[t.id];
+    if (cached && cached.lastMessageId === lastId) setOv(cached); else make();
+  }, [t.id, lastId, make]);
+  return (
+    <section className="ov" aria-label="Overblik på dansk">
+      <div className="ovh">
+        <b>Overblik på dansk</b>
+        <span className="sp" />
+        <span className="small mut">{state === "loading" ? "Claude læser tråden…" : "Lavet automatisk"}</span>
+        <button className="ovbtn" onClick={make} disabled={state === "loading"} aria-label="Lav overblikket igen" title="Lav overblikket igen">↻</button>
+      </div>
+      {state.startsWith("error") && <div className="small">Overblikket kunne ikke laves: {state.slice(6)}</div>}
+      {!ov && state === "loading" && <div className="small mut"><span className="spin" />Et øjeblik…</div>}
+      {ov && (
+        <div style={{ opacity: state === "loading" ? 0.5 : 1 }}>
+          <p className="ovsum">{ov.summary}</p>
+          {ov.timeline.length > 0 && <>
+            <div className="ovt">Forløb</div>
+            <div className="ovl">{ov.timeline.map((x, i) => <div key={i}><span className="mut">{x.date} ·</span> {x.text}</div>)}</div>
+          </>}
+          {ov.todo.length > 0 && <>
+            <div className="ovt">Det venter på os</div>
+            <ul className="ovtodo">{ov.todo.map((x, i) => <li key={i}>{x}</li>)}</ul>
+          </>}
+          {ov.tags.length > 0 && <div className="tags">{ov.tags.map((x, i) => <span key={i} className={"ovtag " + x.kind}>{x.label}</span>)}</div>}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -335,7 +386,6 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
         <button className="acc" onClick={() => generate("")} disabled={!!busy}>{busy === "gen" ? "Claude skriver…" : d.draft ? "Skriv nyt udkast" : "Skriv udkast"}</button>
       </div>
       <div className="in">
-        {d.summary_da && <div className="sum"><b>Kort fortalt:</b> {d.summary_da}</div>}
         {d.needs_attention?.length > 0 && <div className="warn"><b>Tjek før du sender:</b>{d.needs_attention.map((x, i) => <div key={i}>{x}</div>)}</div>}
         <div className="two">
           <div>
