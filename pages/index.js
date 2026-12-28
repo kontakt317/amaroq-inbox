@@ -347,10 +347,9 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
 }
 
 const REASONS = {
-  no_scope: "Appen har ikke fået lov til at gemme i Google Drive endnu. Log ud og ind igen, og godkend adgangen til Drive.",
-  drive_api_off: "Google Drive API er ikke slået til i jeres Google Cloud-projekt endnu.",
+  no_scope: "Appen skal have en ekstra tilladelse for at kunne gemme. Log ind igen, og godkend.",
   no_session: "Log ind igen.",
-  error: "Google Drive svarede ikke. Prøv igen om lidt.",
+  error: "Gmail svarede ikke. Prøv igen om lidt.",
 };
 
 function AddFact() {
@@ -417,7 +416,7 @@ function Settings({ settings, reload, onBack }) {
         <p>Svar sendes automatisk fra den adresse, kunden skrev til: .dk-mails fra kontakt@amaroq-glamping.dk, .se-mails fra kontakt@amaroq-glamping.se og resten fra kontakt@amaroq-glamping.de.</p>
         <h3>Shopify</h3>
         <p>{settings.stores.length ? `Forbundne butikker: ${settings.stores.join(", ")}.` : "Ingen butikker forbundet endnu. Ordreopslag kræver adgangsnøgler i Vercel."}</p>
-        <p className="small mut">Teksterne gemmes i Google Drive som amaroq-inbox-vidensbase.md og amaroq-inbox-tone.md. Model: {settings.model} · Logget ind som {settings.user}</p>
+        <p className="small mut">Teksterne gemmes som arkiverede beskeder i Gmail (emne “[amaroq-inbox] vidensbase” og “[amaroq-inbox] tone”). Hver gemning er en ny version, så tidligere udgaver kan findes igen. Model: {settings.model} · Logget ind som {settings.user}</p>
       </>}
     </div>
   );
