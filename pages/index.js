@@ -123,7 +123,7 @@ export default function Home() {
     return (
       <div className="login"><div>
         <Head><title>Amaroq kundeservice</title></Head>
-        <img src="/logo.png" alt="Amaroq" style={{ height: 64, marginBottom: 18 }} />
+        <img src="/logo.png?v=3" alt="Amaroq" style={{ height: 64, marginBottom: 18 }} />
         <h1>Kundeservice</h1>
         <p>Alle indbakker ét sted. Log ind med kontakt@amaroq-glamping.de.</p>
         <button onClick={() => signIn("google")}>Log ind med Google</button>
@@ -184,7 +184,7 @@ function Inbox({ session }) {
       <Head><title>{mailWaiting + (socialWaiting || 0) > 0 ? `(${mailWaiting + (socialWaiting || 0)}) ` : ""}Amaroq kundeservice</title><meta name="viewport" content="width=device-width, initial-scale=1" /></Head>
       <header className="top">
         <HeaderSigner />
-        <img className="logo" src="/logo.png" alt="Amaroq" />
+        <img className="logo" src="/logo.png?v=3" alt="Amaroq" />
         <span className="sp" />
         <button aria-pressed={view === "inbox"} onClick={() => setView("inbox")}>Email{mailWaiting > 0 && <span className="cnt" aria-label={`${mailWaiting} venter på svar`}>{mailWaiting}</span>}</button>
         <button aria-pressed={view === "social"} onClick={() => setView("social")}>SoMe{socialWaiting > 0 && <span className="cnt" aria-label={`${socialWaiting} venter på svar`}>{socialWaiting}</span>}</button>
