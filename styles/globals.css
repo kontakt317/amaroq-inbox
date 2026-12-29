@@ -157,3 +157,14 @@ a{color:var(--acc)}
 .fl.open .bsum{font-weight:600;white-space:normal}
 .newest{flex:none;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--acc);color:var(--acc)}
 .fl .barb{border-top:1px dashed var(--line);background:var(--panel)}
+
+.chat{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.bub{max-width:78%;align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:9px 13px}
+.bub.ours{align-self:flex-end;background:var(--brand);color:var(--brand-ink);border-color:var(--brand);border-radius:16px 16px 4px 16px}
+.bub .bt{white-space:pre-wrap;overflow-wrap:anywhere}
+.bub img{max-width:240px;max-height:240px;border-radius:10px;display:block;margin-top:6px}
+.bub .bm{font-size:11px;opacity:.7;margin-top:4px}
+.bub .tbtn{min-height:28px;padding:2px 9px;font-size:12px;margin-top:6px}
+.bub .btr{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font-size:14px;white-space:pre-wrap}
+.warnline{margin-top:6px;color:var(--acc)}
+.btnlink{display:inline-flex;align-items:center;min-height:40px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);text-decoration:none;color:var(--ink)}

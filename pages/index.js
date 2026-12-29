@@ -111,9 +111,11 @@ function Inbox({ session }) {
         <span className="who">{session.user?.email}</span>
         <span className="sp" />
         <button aria-pressed={view === "inbox"} onClick={() => setView("inbox")}>Indbakke</button>
+        <button aria-pressed={view === "social"} onClick={() => setView("social")}>Instagram & Messenger</button>
         <button aria-pressed={view === "set"} onClick={() => setView("set")}>Indstillinger</button>
         <button onClick={() => signOut()}>Log ud</button>
       </header>
+      {view === "social" ? <Social /> :
       <div className={"app" + (sel || view === "set" ? " open" : "")}>
         <section className="col list" aria-label="Samtaler">
           <div className="filters">
@@ -158,7 +160,7 @@ function Inbox({ session }) {
             : <div className="wrap"><div className="empty">Vælg en samtale til venstre. Kunder, der venter på svar, står øverst.</div></div>}
         </section>
         <aside className="col side" id="side-slot" aria-label="Kunde og ordrer" />
-      </div>
+      </div>}
     </>
   );
 }
@@ -524,6 +526,209 @@ function Settings({ settings, reload, onBack }) {
         <p>{settings.stores.length ? `Forbundne butikker: ${settings.stores.join(", ")}.` : "Ingen butikker forbundet endnu. Ordreopslag kræver adgangsnøgler i Vercel."}</p>
         <p className="small mut">Teksterne gemmes som arkiverede beskeder i Gmail (emne “[amaroq-inbox] vidensbase” og “[amaroq-inbox] tone”). Hver gemning er en ny version, så tidligere udgaver kan findes igen. Model: {settings.model} · Logget ind som {settings.user}</p>
       </>}
+    </div>
+  );
+}
+
+/* ---------- Instagram & Messenger ---------- */
+const PLAT = { instagram: "Instagram", messenger: "Messenger" };
+function windowLeft(iso) {
+  if (!iso) return null;
+  const ms = new Date(iso).getTime() + 24 * 3600 * 1000 - Date.now();
+  return ms;
+}
+function fmtLeft(ms) {
+  if (ms == null) return "";
+  if (ms <= 0) return "24-timers vinduet er lukket";
+  const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
+  return `${h} t ${m} min tilbage til at svare`;
+}
+
+function Social() {
+  const [list, setList] = useState({ loading: true });
+  const [sel, setSel] = useState(null);
+  const [plat, setPlat] = useState("all");
+  const [onlyWaiting, setOnlyWaiting] = useState(true);
+  const [drafts, setDrafts] = useState({});
+  useEffect(() => { try { setDrafts(JSON.parse(localStorage.getItem("amq-social-drafts") || "{}")); } catch {} }, []);
+  const updateDraft = useCallback((id, patch) => {
+    setDrafts((prev) => {
+      const next = { ...prev };
+      if (patch === null) delete next[id]; else next[id] = { ...(prev[id] || {}), ...patch };
+      try { localStorage.setItem("amq-social-drafts", JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, []);
+  const load = useCallback(async () => {
+    setList((s) => ({ ...s, loading: true }));
+    try { const d = await api("/api/social/conversations"); setList({ loading: false, ...d }); }
+    catch (e) { if (e.auth) return signIn("google"); setList({ loading: false, error: e.message }); }
+  }, []);
+  useEffect(() => { load(); const t = setInterval(load, 120000); return () => clearInterval(t); }, [load]);
+
+  const all = list.conversations || [];
+  const cnt = (k) => all.filter((c) => (k === "all" || c.platform === k) && (!onlyWaiting || !c.fromUs)).length;
+  const vis = all.filter((c) => (plat === "all" || c.platform === plat) && (!onlyWaiting || !c.fromUs));
+  const cur = all.find((c) => c.id === sel);
+
+  return (
+    <div className={"app" + (sel ? " open" : "")}>
+      <section className="col list" aria-label="Beskeder">
+        <div className="filters">
+          <div className="chips">
+            {[["all", "Alle"], ["instagram", "Instagram"], ["messenger", "Messenger DK"]].map(([k, l]) => (
+              <button key={k} className="chip" aria-pressed={plat === k} onClick={() => setPlat(k)}>{l}<b>{cnt(k)}</b></button>
+            ))}
+          </div>
+          <div className="row2">
+            <div className="chips">
+              <button className="chip" aria-pressed={onlyWaiting} onClick={() => setOnlyWaiting(true)}>Mangler svar</button>
+              <button className="chip" aria-pressed={!onlyWaiting} onClick={() => setOnlyWaiting(false)}>Alle</button>
+            </div>
+            <span style={{ flex: 1 }} />
+            <button className="chip" onClick={load} disabled={list.loading}>{list.loading ? "Henter…" : "Opdater"}</button>
+          </div>
+          {list.errors?.length > 0 && <div className="small warnline">{list.errors.map((e) => `${PLAT[e.platform]}: ${e.error}`).join(" · ")}</div>}
+        </div>
+        {list.configured === false ? <div className="empty">Forbindelsen til Meta mangler. Sæt <b>META_ACCESS_TOKEN</b> i Vercel, og redeploy.</div>
+          : list.error ? <div className="empty">Kunne ikke hente beskeder: {list.error}</div>
+          : !all.length && list.loading ? <div className="empty"><span className="spin" />Henter beskeder…</div>
+          : !vis.length ? <div className="empty">{onlyWaiting ? "Alle har fået svar." : "Ingen samtaler her."}</div>
+          : vis.map((c) => {
+            const left = !c.fromUs ? windowLeft(c.updated) : null;
+            return (
+              <button key={c.id} className={"thr" + (c.unread ? " unread" : "")} aria-current={sel === c.id} onClick={() => setSel(c.id)}>
+                <div className="l1"><span className="nm">{c.customer.name || "(ukendt)"}</span><span className="dt">{fmtDate(c.updated)}</span></div>
+                <div className="sn">{c.snippet}</div>
+                <div className="tags">
+                  {c.fromUs ? <span className="tag done">Besvaret</span> : <span className="tag wait">Venter</span>}
+                  <span className="tag">{PLAT[c.platform]}</span>
+                  {left != null && left > 0 && left < 6 * 3600000 && <span className="tag dr">Under {Math.ceil(left / 3600000)} t tilbage</span>}
+                  {left != null && left <= 0 && <span className="tag">Over 24 t</span>}
+                  {drafts[c.id]?.draft && <span className="tag dr">Udkast</span>}
+                </div>
+              </button>
+            );
+          })}
+      </section>
+      <section className="col main" aria-label="Samtale">
+        {cur ? <SocialThread key={cur.id} c={cur} draft={drafts[cur.id]} updateDraft={updateDraft} onBack={() => setSel(null)} />
+          : <div className="wrap"><div className="empty">Vælg en samtale til venstre. Beskeder fra Instagram (alle markeder) og Amaroqs danske Facebook-side.</div></div>}
+      </section>
+      <aside className="col side" aria-label="Om beskeder">
+        <div className="card"><h3>Sådan virker det</h3>
+          <div className="small">Meta tillader svar inden for 24 timer efter kundens seneste besked. Svar sendes indtil videre fra Meta Business Suite: Lav udkast her, kopiér, og indsæt.</div>
+          <div className="small" style={{ marginTop: 8 }}><a href="https://business.facebook.com/latest/inbox/all?business_id=924170945073263" target="_blank" rel="noopener noreferrer">Åbn Meta Business Suite-indbakken</a></div>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+function SocialThread({ c, draft, updateDraft, onBack }) {
+  const [t, setT] = useState(null);
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [instr, setInstr] = useState("");
+  const [status, setStatus] = useState(null);
+  const [tr, setTr] = useState({});
+  const [, tick] = useState(0);
+  useEffect(() => { const i = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(i); }, []);
+  useEffect(() => {
+    let live = true;
+    api(`/api/social/conversation?id=${encodeURIComponent(c.id)}`).then((d) => live && setT(d)).catch((e) => live && setErr(e.message));
+    return () => { live = false; };
+  }, [c.id]);
+  const d = draft || {};
+
+  const generate = async (instruction) => {
+    setBusy("gen"); setStatus(null);
+    try {
+      const v = await api("/api/social/draft", { body: { id: c.id, platform: c.platform, instruction, currentDraft: d.draft || "" } });
+      updateDraft(c.id, { ...v, stale: false }); setInstr("");
+      setStatus({ text: "Udkast klar. Kopiér det, og send det fra Meta Business Suite." });
+    } catch (e) { setStatus({ text: "Udkastet kunne ikke laves: " + e.message }); }
+    setBusy(null);
+  };
+  const retranslate = async () => {
+    setBusy("tr");
+    try { const r = await api("/api/translate", { body: { text: d.draft } }); updateDraft(c.id, { draft_da: r.da, stale: false }); } catch {}
+    setBusy(null);
+  };
+  const translate = async (m) => {
+    setTr((s) => ({ ...s, [m.id]: { loading: true } }));
+    try { const r = await api("/api/translate", { body: { text: m.text } }); setTr((s) => ({ ...s, [m.id]: { text: r.da } })); }
+    catch (e) { setTr((s) => ({ ...s, [m.id]: { error: e.message } })); }
+  };
+  const copy = async () => { try { await navigator.clipboard.writeText(d.draft || ""); setStatus({ ok: true, text: "Kopieret. Indsæt svaret i Meta Business Suite." }); } catch {} };
+
+  if (err) return <div className="wrap"><button className="back" onClick={onBack}>← Beskeder</button><div className="msg">Kunne ikke åbne samtalen: {err}</div></div>;
+  if (!t) return <div className="wrap"><div className="msg"><span className="spin" />Henter samtalen…</div></div>;
+  const left = windowLeft(t.lastCustomerAt);
+  const name = t.customer.name || c.customer.name || "kunden";
+
+  return (
+    <div className="wrap">
+      <button className="back" onClick={onBack}>← Beskeder</button>
+      <div className="hd">
+        <h2>{name}</h2>
+        <div className="meta">
+          <span className="tag">{PLAT[c.platform]}</span>
+          {t.customer.username && <span>@{t.customer.username}</span>}
+          {left != null && <span className={left > 0 ? "tag wait" : "tag"}>{fmtLeft(left)}</span>}
+        </div>
+      </div>
+      <div className="chat">
+        {t.messages.map((m) => (
+          <div key={m.id} className={"bub" + (m.ours ? " ours" : "")}>
+            <div className="bt">{m.text || (m.attachments.length ? "" : "(tom besked)")}</div>
+            {m.attachments.map((a, i) => safeUrl(a.url)
+              ? (a.image ? <a key={i} href={a.url} target="_blank" rel="noopener noreferrer"><img src={a.url} alt={a.name} /></a>
+                : <a key={i} className="small" href={a.url} target="_blank" rel="noopener noreferrer">{a.name}</a>)
+              : <div key={i} className="small mut">[{a.name}]</div>)}
+            <div className="bm">{m.ours ? "Amaroq" : m.from || name} · {new Date(m.date).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</div>
+            {!m.ours && m.text && !tr[m.id]?.text && <button className="tbtn" onClick={() => translate(m)} disabled={tr[m.id]?.loading}>{tr[m.id]?.loading ? "Oversætter…" : "Oversæt"}</button>}
+            {tr[m.id]?.text && <div className="btr">{tr[m.id].text}</div>}
+          </div>
+        ))}
+      </div>
+      <section className="comp" aria-label="Svar">
+        <div className="bar">
+          <b>Svar til {name}</b>
+          {d.language_name_da && <span className="small">på {d.language_name_da}</span>}
+          <span className="sp" />
+          <button className="acc" onClick={() => generate("")} disabled={!!busy}>{busy === "gen" ? "Claude skriver…" : d.draft ? "Skriv nyt udkast" : "Skriv udkast"}</button>
+        </div>
+        <div className="in">
+          {d.summary_da && <div className="small" style={{ marginBottom: 8 }}><b>Kunden vil:</b> {d.summary_da}</div>}
+          {d.needs_attention?.length > 0 && <div className="warn"><b>Tjek før du sender:</b>{d.needs_attention.map((x, i) => <div key={i}>{x}</div>)}</div>}
+          <div className="two">
+            <div>
+              <label htmlFor="sdraft">Svar til kunden{d.language_name_da ? ` (${d.language_name_da})` : ""}</label>
+              <textarea id="sdraft" value={d.draft || ""} placeholder="Tryk “Skriv udkast”, eller skriv selv." onChange={(e) => updateDraft(c.id, { draft: e.target.value, stale: !!d.draft_da })} />
+            </div>
+            <div>
+              <label htmlFor="sda">Dansk version</label>
+              <textarea id="sda" className="ro" readOnly value={d.draft_da || ""} placeholder="Den danske version kommer her." />
+              <div className="ctl">
+                <button onClick={retranslate} disabled={!d.draft || !!busy}>{busy === "tr" ? "Oversætter…" : "Opdater dansk version"}</button>
+                {d.stale && <span className="small mut">Ændret siden oversættelsen.</span>}
+              </div>
+            </div>
+          </div>
+          <div className="ctl">
+            <input type="text" value={instr} onChange={(e) => setInstr(e.target.value)} placeholder="Fortæl Claude hvad der skal ændres, fx “kortere”" />
+            <button onClick={() => generate(instr || "Gør det bedre")} disabled={!d.draft || !!busy}>Ret udkastet</button>
+          </div>
+          <div className="sendrow">
+            <span className="small mut">Sending direkte fra appen kommer, når Meta har godkendt appen.</span>
+            <span style={{ flex: 1 }} />
+            <a className="btnlink" href="https://business.facebook.com/latest/inbox/all?business_id=924170945073263" target="_blank" rel="noopener noreferrer">Åbn i Meta</a>
+            <button className="pri" onClick={copy} disabled={!d.draft}>Kopiér svar</button>
+          </div>
+          {status && <div className={"status" + (status.ok ? " okt" : "")}>{status.text}</div>}
+        </div>
+      </section>
     </div>
   );
 }
