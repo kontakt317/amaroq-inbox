@@ -566,9 +566,10 @@ function Social() {
   }, []);
   useEffect(() => { load(); const t = setInterval(load, 120000); return () => clearInterval(t); }, [load]);
 
-  const all = list.conversations || [];
-  const cnt = (k) => all.filter((c) => (k === "all" || c.platform === k) && (!onlyWaiting || !c.fromUs)).length;
-  const vis = all.filter((c) => (plat === "all" || c.platform === plat) && (!onlyWaiting || !c.fromUs));
+  const RECENT = 14 * 24 * 3600 * 1000;
+  const all = (list.conversations || []).map((c) => ({ ...c, waiting: !c.fromUs && Date.now() - new Date(c.updated).getTime() < RECENT }));
+  const cnt = (k) => all.filter((c) => (k === "all" || c.platform === k) && (!onlyWaiting || c.waiting)).length;
+  const vis = all.filter((c) => (plat === "all" || c.platform === plat) && (!onlyWaiting || c.waiting));
   const cur = all.find((c) => c.id === sel);
 
   return (
@@ -593,15 +594,15 @@ function Social() {
         {list.configured === false ? <div className="empty">Forbindelsen til Meta mangler. Sæt <b>META_ACCESS_TOKEN</b> i Vercel, og redeploy.</div>
           : list.error ? <div className="empty">Kunne ikke hente beskeder: {list.error}</div>
           : !all.length && list.loading ? <div className="empty"><span className="spin" />Henter beskeder…</div>
-          : !vis.length ? <div className="empty">{onlyWaiting ? "Alle har fået svar." : "Ingen samtaler her."}</div>
+          : !vis.length ? <div className="empty">{onlyWaiting ? "Ingen ubesvarede beskeder fra de seneste 14 dage." : "Ingen samtaler her."}</div>
           : vis.map((c) => {
-            const left = !c.fromUs ? windowLeft(c.updated) : null;
+            const left = c.waiting ? windowLeft(c.updated) : null;
             return (
               <button key={c.id} className={"thr" + (c.unread ? " unread" : "")} aria-current={sel === c.id} onClick={() => setSel(c.id)}>
                 <div className="l1"><span className="nm">{c.customer.name || "(ukendt)"}</span><span className="dt">{fmtDate(c.updated)}</span></div>
                 <div className="sn">{c.snippet}</div>
                 <div className="tags">
-                  {c.fromUs ? <span className="tag done">Besvaret</span> : <span className="tag wait">Venter</span>}
+                  {c.fromUs ? <span className="tag done">Besvaret</span> : c.waiting ? <span className="tag wait">Venter</span> : <span className="tag">Ældre</span>}
                   <span className="tag">{PLAT[c.platform]}</span>
                   {left != null && left > 0 && left < 6 * 3600000 && <span className="tag dr">Under {Math.ceil(left / 3600000)} t tilbage</span>}
                   {left != null && left <= 0 && <span className="tag">Over 24 t</span>}
@@ -681,7 +682,8 @@ function SocialThread({ c, draft, updateDraft, onBack }) {
       <div className="chat">
         {t.messages.map((m) => (
           <div key={m.id} className={"bub" + (m.ours ? " ours" : "")}>
-            <div className="bt">{m.text || (m.attachments.length ? "" : "(tom besked)")}</div>
+            <div className="bt">{m.text || (m.attachments.length ? "" : m.label || "(tom besked)")}</div>
+            {safeUrl(m.link) && <a className="small" href={m.link} target="_blank" rel="noopener noreferrer">Se på Instagram</a>}
             {m.attachments.map((a, i) => safeUrl(a.url)
               ? (a.image ? <a key={i} href={a.url} target="_blank" rel="noopener noreferrer"><img src={a.url} alt={a.name} /></a>
                 : <a key={i} className="small" href={a.url} target="_blank" rel="noopener noreferrer">{a.name}</a>)
