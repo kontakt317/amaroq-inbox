@@ -168,3 +168,9 @@ a{color:var(--acc)}
 .bub .btr{margin-top:6px;padding-top:6px;border-top:1px dashed var(--line);font-size:14px;white-space:pre-wrap}
 .warnline{margin-top:6px;color:var(--acc)}
 .btnlink{display:inline-flex;align-items:center;min-height:40px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);text-decoration:none;color:var(--ink)}
+
+.guide{background:var(--soft);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.guide label{font-size:12px;font-weight:600;display:block;margin-bottom:4px}
+.guide textarea{min-height:70px;font-size:15px}
+.guide .ctl{margin-top:8px}
+.guide-open{margin-bottom:10px}

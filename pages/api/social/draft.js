@@ -6,7 +6,7 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).end();
   if (!(await requireSession(req, res))) return;
   if (!metaConfigured()) return res.status(400).json({ error: "Meta er ikke sat op" });
-  const { id, platform = "instagram", instruction = "", currentDraft = "" } = req.body || {};
+  const { id, platform = "instagram", instruction = "", currentDraft = "", guide = "" } = req.body || {};
   if (!/^[A-Za-z0-9_\-:=]+$/.test(String(id || ""))) return res.status(400).json({ error: "Ugyldigt id" });
   try {
     const c = await getConversation(id);
@@ -31,7 +31,7 @@ ${tone.text || "(ingen)"}
 
 SAMTALE (ældste først):
 ${chat}
-${currentDraft && instruction ? `\nNUVÆRENDE UDKAST:\n${currentDraft}\n\nRET UDKASTET SÅDAN: ${instruction}` : instruction ? `\nEKSTRA ØNSKE: ${instruction}` : ""}
+${String(guide).trim() ? `\nMEDARBEJDERENS INSTRUKS TIL SVARET (følg den; den går forud for din egen vurdering af, hvad svaret skal indeholde. Oplysninger i instruksen må du bruge som fakta, men opfind ikke andet):\n${String(guide).slice(0, 2000)}\n` : ""}${currentDraft && instruction ? `\nNUVÆRENDE UDKAST:\n${currentDraft}\n\nRET UDKASTET SÅDAN: ${instruction}` : instruction ? `\nEKSTRA ØNSKE: ${instruction}` : ""}
 
 Svar KUN med gyldig JSON:
 {"language":"ISO-kode","language_name_da":"sproget på dansk","summary_da":"1-2 sætninger på dansk om hvad kunden vil","draft":"svaret på kundens sprog","draft_da":"samme svar oversat til dansk","needs_attention":["korte punkter på dansk, tom liste hvis intet"]}`;

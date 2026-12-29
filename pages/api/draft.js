@@ -27,7 +27,7 @@ function ordersText(r) {
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).end();
-  const { threadId, instruction = "", currentDraft = "" } = req.body || {};
+  const { threadId, instruction = "", currentDraft = "", guide = "" } = req.body || {};
   if (!/^[0-9a-f]+$/i.test(String(threadId || ""))) return res.status(400).json({ error: "Ugyldigt id" });
   const gmail = await gmailFor(req, res);
   if (!gmail) return;
@@ -68,7 +68,7 @@ ${ordersText(orders)}
 
 TRÅD (ældste først):
 ${thread}
-${currentDraft && instruction ? `\nNUVÆRENDE UDKAST:\n${currentDraft}\n\nRET UDKASTET SÅDAN: ${instruction}` : instruction ? `\nEKSTRA ØNSKE: ${instruction}` : ""}
+${String(guide).trim() ? `\nMEDARBEJDERENS INSTRUKS TIL SVARET (følg den; den går forud for din egen vurdering af, hvad svaret skal indeholde. Oplysninger i instruksen må du bruge som fakta, men opfind ikke andet):\n${String(guide).slice(0, 2000)}\n` : ""}${currentDraft && instruction ? `\nNUVÆRENDE UDKAST:\n${currentDraft}\n\nRET UDKASTET SÅDAN: ${instruction}` : instruction ? `\nEKSTRA ØNSKE: ${instruction}` : ""}
 
 Svar KUN med gyldig JSON:
 {"language":"ISO-kode","language_name_da":"sproget på dansk","summary_da":"1-2 sætninger på dansk om hvad kunden vil","draft":"svaret på kundens sprog","draft_da":"samme svar oversat til dansk","needs_attention":["korte punkter på dansk om ting der skal tjekkes, tom liste hvis intet"]}`;

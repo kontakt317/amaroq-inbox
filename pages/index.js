@@ -376,7 +376,7 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
   const generate = async (instruction) => {
     setBusy("gen"); setStatus(null);
     try {
-      const v = await api("/api/draft", { body: { threadId: t.id, instruction, currentDraft: d.draft || "" } });
+      const v = await api("/api/draft", { body: { threadId: t.id, instruction, currentDraft: d.draft || "", guide: d.guide || "" } });
       updateDraft(t.id, { ...v, stale: false });
       setInstr("");
       setStatus({ text: "Udkast klar. Læs det igennem, ret til og send." });
@@ -411,6 +411,7 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
         <button className="acc" onClick={() => generate("")} disabled={!!busy}>{busy === "gen" ? "Claude skriver…" : d.draft ? "Skriv nyt udkast" : "Skriv udkast"}</button>
       </div>
       <div className="in">
+        <Guide value={d.guide || ""} onChange={(v) => updateDraft(t.id, { guide: v })} onGo={() => generate("")} busy={!!busy} hasDraft={!!d.draft} />
         {d.needs_attention?.length > 0 && <div className="warn"><b>Tjek før du sender:</b>{d.needs_attention.map((x, i) => <div key={i}>{x}</div>)}</div>}
         <div className="two">
           <div>
@@ -559,15 +560,30 @@ function Social() {
       return next;
     });
   }, []);
+  const [st, setSt] = useState({ done: {}, unread: {} });
+  const [seen, setSeen] = useState({});
+  useEffect(() => { try { setSeen(JSON.parse(localStorage.getItem("amq-social-seen") || "{}")); } catch {} }, []);
+  const markSeen = useCallback((c) => {
+    setSeen((prev) => { const n = { ...prev, [c.id]: c.updated }; try { localStorage.setItem("amq-social-seen", JSON.stringify(n)); } catch {} return n; });
+  }, []);
+  const stateAct = useCallback(async (c, action) => {
+    const v = await api("/api/social/state", { body: { id: c.id, action, updated: c.updated } });
+    setSt(v); return v;
+  }, []);
   const load = useCallback(async () => {
     setList((s) => ({ ...s, loading: true }));
+    api("/api/social/state").then(setSt).catch(() => {});
     try { const d = await api("/api/social/conversations"); setList({ loading: false, ...d }); }
     catch (e) { if (e.auth) return signIn("google"); setList({ loading: false, error: e.message }); }
   }, []);
   useEffect(() => { load(); const t = setInterval(load, 120000); return () => clearInterval(t); }, [load]);
 
   const RECENT = 14 * 24 * 3600 * 1000;
-  const all = (list.conversations || []).map((c) => ({ ...c, waiting: !c.fromUs && Date.now() - new Date(c.updated).getTime() < RECENT }));
+  const all = (list.conversations || []).map((c) => {
+    const done = st.done[c.id] && st.done[c.id] === c.updated;
+    return { ...c, done, waiting: !c.fromUs && !done && Date.now() - new Date(c.updated).getTime() < RECENT,
+      isUnread: !!st.unread[c.id] || (!c.fromUs && !done && seen[c.id] !== c.updated) };
+  });
   const cnt = (k) => all.filter((c) => (k === "all" || c.platform === k) && (!onlyWaiting || c.waiting)).length;
   const vis = all.filter((c) => (plat === "all" || c.platform === plat) && (!onlyWaiting || c.waiting));
   const cur = all.find((c) => c.id === sel);
@@ -598,11 +614,11 @@ function Social() {
           : vis.map((c) => {
             const left = c.waiting ? windowLeft(c.updated) : null;
             return (
-              <button key={c.id} className={"thr" + (c.unread ? " unread" : "")} aria-current={sel === c.id} onClick={() => setSel(c.id)}>
+              <button key={c.id} className={"thr" + (c.isUnread ? " unread" : "")} aria-current={sel === c.id} onClick={() => { setSel(c.id); markSeen(c); if (st.unread[c.id]) stateAct(c, "read").catch(() => {}); }}>
                 <div className="l1"><span className="nm">{c.customer.name || "(ukendt)"}</span><span className="dt">{fmtDate(c.updated)}</span></div>
                 <div className="sn">{c.snippet}</div>
                 <div className="tags">
-                  {c.fromUs ? <span className="tag done">Besvaret</span> : c.waiting ? <span className="tag wait">Venter</span> : <span className="tag">Ældre</span>}
+                  {c.done ? <span className="tag done">Intet svar nødvendigt</span> : c.fromUs ? <span className="tag done">Besvaret</span> : c.waiting ? <span className="tag wait">Venter</span> : <span className="tag">Ældre</span>}
                   <span className="tag">{PLAT[c.platform]}</span>
                   {left != null && left > 0 && left < 6 * 3600000 && <span className="tag dr">Under {Math.ceil(left / 3600000)} t tilbage</span>}
                   {left != null && left <= 0 && <span className="tag">Over 24 t</span>}
@@ -613,7 +629,9 @@ function Social() {
           })}
       </section>
       <section className="col main" aria-label="Samtale">
-        {cur ? <SocialThread key={cur.id} c={cur} draft={drafts[cur.id]} updateDraft={updateDraft} onBack={() => setSel(null)} />
+        {cur ? <SocialThread key={cur.id} c={cur} draft={drafts[cur.id]} updateDraft={updateDraft} onBack={() => setSel(null)}
+          actions={<SocialActions c={cur} act={stateAct} onLeave={() => setSel(null)} onRead={() => markSeen(cur)}
+            onUnread={() => setSeen((p) => { const n = { ...p }; delete n[cur.id]; try { localStorage.setItem("amq-social-seen", JSON.stringify(n)); } catch {} return n; })} />} />
           : <div className="wrap"><div className="empty">Vælg en samtale til venstre. Beskeder fra Instagram (alle markeder) og Amaroqs danske Facebook-side.</div></div>}
       </section>
       <aside className="col side" aria-label="Om beskeder">
@@ -626,7 +644,31 @@ function Social() {
   );
 }
 
-function SocialThread({ c, draft, updateDraft, onBack }) {
+function SocialActions({ c, act, onLeave, onRead, onUnread }) {
+  const [busy, setBusy] = useState(null);
+  const [err, setErr] = useState(null);
+  const run = async (action) => {
+    setBusy(action); setErr(null);
+    try {
+      await act(c, action);
+      if (action === "unread") { onUnread(); onLeave(); }
+      if (action === "read") onRead();
+      if (action === "done") onLeave();
+    } catch (e) { setErr(e.reason === "no_scope" ? "Log ind igen for at give appen tilladelse." : e.message); }
+    setBusy(null);
+  };
+  return (
+    <div className="tacts">
+      {c.isUnread ? <button onClick={() => run("read")} disabled={!!busy}>{busy === "read" ? "…" : "Markér som læst"}</button>
+        : <button onClick={() => run("unread")} disabled={!!busy}>{busy === "unread" ? "…" : "Markér som ulæst"}</button>}
+      {c.done ? <button onClick={() => run("undone")} disabled={!!busy}>{busy === "undone" ? "…" : "Fortryd “intet svar nødvendigt”"}</button>
+        : <button onClick={() => run("done")} disabled={!!busy} title="Fjerner samtalen fra “Mangler svar”. Den kommer tilbage, hvis kunden skriver igen.">{busy === "done" ? "Gemmer…" : "Intet svar nødvendigt"}</button>}
+      {err && <span className="small">Det lykkedes ikke: {err}</span>}
+    </div>
+  );
+}
+
+function SocialThread({ c, draft, updateDraft, onBack, actions }) {
   const [t, setT] = useState(null);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -645,7 +687,7 @@ function SocialThread({ c, draft, updateDraft, onBack }) {
   const generate = async (instruction) => {
     setBusy("gen"); setStatus(null);
     try {
-      const v = await api("/api/social/draft", { body: { id: c.id, platform: c.platform, instruction, currentDraft: d.draft || "" } });
+      const v = await api("/api/social/draft", { body: { id: c.id, platform: c.platform, instruction, currentDraft: d.draft || "", guide: d.guide || "" } });
       updateDraft(c.id, { ...v, stale: false }); setInstr("");
       setStatus({ text: "Udkast klar. Kopiér det, og send det fra Meta Business Suite." });
     } catch (e) { setStatus({ text: "Udkastet kunne ikke laves: " + e.message }); }
@@ -671,6 +713,7 @@ function SocialThread({ c, draft, updateDraft, onBack }) {
   return (
     <div className="wrap">
       <button className="back" onClick={onBack}>← Beskeder</button>
+      {actions}
       <div className="hd">
         <h2>{name}</h2>
         <div className="meta">
@@ -702,6 +745,7 @@ function SocialThread({ c, draft, updateDraft, onBack }) {
           <button className="acc" onClick={() => generate("")} disabled={!!busy}>{busy === "gen" ? "Claude skriver…" : d.draft ? "Skriv nyt udkast" : "Skriv udkast"}</button>
         </div>
         <div className="in">
+          <Guide value={d.guide || ""} onChange={(v) => updateDraft(c.id, { guide: v })} onGo={() => generate("")} busy={!!busy} hasDraft={!!d.draft} />
           {d.summary_da && <div className="small" style={{ marginBottom: 8 }}><b>Kunden vil:</b> {d.summary_da}</div>}
           {d.needs_attention?.length > 0 && <div className="warn"><b>Tjek før du sender:</b>{d.needs_attention.map((x, i) => <div key={i}>{x}</div>)}</div>}
           <div className="two">
@@ -731,6 +775,22 @@ function SocialThread({ c, draft, updateDraft, onBack }) {
           {status && <div className={"status" + (status.ok ? " okt" : "")}>{status.text}</div>}
         </div>
       </section>
+    </div>
+  );
+}
+
+function Guide({ value, onChange, onGo, busy, hasDraft }) {
+  const [open, setOpen] = useState(!!value);
+  if (!open) return <button className="linkbtn guide-open" onClick={() => setOpen(true)}>+ Beskriv, hvad svaret skal indeholde</button>;
+  return (
+    <div className="guide">
+      <label htmlFor="guide">Hvad skal svaret indeholde? <span className="mut">(skriv på dansk – Claude skriver svaret på kundens sprog)</span></label>
+      <textarea id="guide" rows={3} value={value} onChange={(e) => onChange(e.target.value)}
+        placeholder="Fx: Beklag ventetiden. Ordren blev sendt i dag med PostNord. Tilbyd 10 % rabat på næste køb med koden SORRY10." />
+      <div className="ctl">
+        <button className="acc" onClick={onGo} disabled={busy || !value.trim()}>{busy ? "Claude skriver…" : hasDraft ? "Skriv nyt udkast ud fra dette" : "Skriv udkast ud fra dette"}</button>
+        <button onClick={() => { onChange(""); setOpen(false); }} disabled={busy}>Fjern</button>
+      </div>
     </div>
   );
 }
