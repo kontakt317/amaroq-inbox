@@ -47,9 +47,9 @@ function useSigner() {
   const set = (x) => { try { localStorage.setItem("amq-signer", x); } catch {} window.dispatchEvent(new CustomEvent("amq-signer", { detail: x })); };
   return [v, set];
 }
-function SignerPick({ value, onChange }) {
+function SignerPick({ value, onChange, light }) {
   return (
-    <label className="signer">Afsender
+    <label className={"signer" + (light ? " light" : "") + (!value ? " need" : "")}>{light ? "" : "Afsender"}
       <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Hvem svarer">
         <option value="">Vælg…</option>
         {Object.entries(SIGNERS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
@@ -69,6 +69,7 @@ function SigPreview({ mailbox, signer, lang }) {
   return (
     <div className="sigp">
       <button className="linkbtn" onClick={() => setOpen(!open)}>{open ? "Skjul signatur" : "Vis signaturen, der sættes under"}</button>
+      {open && !signer && <div className="small" style={{ color: "var(--acc)" }}>Vælg afsender nederst for at få navnet med i signaturen.</div>}
       {open && (sig?.error ? <div className="small">Kunne ikke hente signaturen: {sig.error}</div>
         : !sig ? <div className="small"><span className="spin" />Henter…</div>
         : <iframe title="Signatur" sandbox="" srcDoc={`<body style="margin:8px;background:#fff">${sig.html}</body>`} />)}
@@ -477,7 +478,8 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
         </div>
         <SigPreview mailbox={t.mailbox} signer={signer} lang={d.language} />
         <div className="sendrow">
-          <span className="small mut">Sendes fra <b>{from}</b>{signer ? <> af <b>{SIGNERS[signer]}</b></> : <> – <b>vælg afsender</b></>}</span>
+          <span className="small mut">Sendes fra <b>{from}</b> af</span>
+          <SignerPick value={signer} onChange={setSigner} light />
           <span style={{ flex: 1 }} />
           <button onClick={copy} disabled={!d.draft}>Kopiér</button>
           <button onClick={() => setConfirm("draft")} disabled={!d.draft || !signer || !!busy}>Gem som kladde i Gmail</button>
