@@ -35,6 +35,47 @@ function fmtDate(d) {
 const safeUrl = (u) => (typeof u === "string" && /^https:\/\//.test(u) ? u : null);
 function loadDrafts() { try { return JSON.parse(localStorage.getItem("amq-drafts") || "{}"); } catch { return {}; } }
 function saveDrafts(d) { try { localStorage.setItem("amq-drafts", JSON.stringify(d)); } catch {} }
+const SIGNERS = { claus: "Claus", henrik: "Henrik", jane: "Jane" };
+function useSigner() {
+  const [v, setV] = useState("");
+  useEffect(() => {
+    try { setV(localStorage.getItem("amq-signer") || ""); } catch {}
+    const f = (e) => setV(e.detail || "");
+    window.addEventListener("amq-signer", f);
+    return () => window.removeEventListener("amq-signer", f);
+  }, []);
+  const set = (x) => { try { localStorage.setItem("amq-signer", x); } catch {} window.dispatchEvent(new CustomEvent("amq-signer", { detail: x })); };
+  return [v, set];
+}
+function SignerPick({ value, onChange }) {
+  return (
+    <label className="signer">Afsender
+      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Hvem svarer">
+        <option value="">Vælg…</option>
+        {Object.entries(SIGNERS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+      </select>
+    </label>
+  );
+}
+function SigPreview({ mailbox, signer, lang }) {
+  const [open, setOpen] = useState(false);
+  const [sig, setSig] = useState(null);
+  useEffect(() => {
+    if (!open) return;
+    let live = true; setSig(null);
+    api(`/api/signature?mailbox=${mailbox}&signer=${signer}&lang=${lang || ""}`).then((d) => live && setSig(d)).catch((e) => live && setSig({ error: e.message }));
+    return () => { live = false; };
+  }, [open, mailbox, signer, lang]);
+  return (
+    <div className="sigp">
+      <button className="linkbtn" onClick={() => setOpen(!open)}>{open ? "Skjul signatur" : "Vis signaturen, der sættes under"}</button>
+      {open && (sig?.error ? <div className="small">Kunne ikke hente signaturen: {sig.error}</div>
+        : !sig ? <div className="small"><span className="spin" />Henter…</div>
+        : <iframe title="Signatur" sandbox="" srcDoc={`<body style="margin:8px;background:#fff">${sig.html}</body>`} />)}
+    </div>
+  );
+}
+
 async function api(url, opts) {
   const r = await fetch(url, opts && opts.body ? { method: "POST", headers: { "Content-Type": "application/json" }, ...opts, body: JSON.stringify(opts.body) } : opts);
   const d = await r.json().catch(() => ({}));
@@ -366,6 +407,7 @@ function SidePanel({ t, orders }) {
 }
 
 function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
+  const [signer, setSigner] = useSigner();
   const [busy, setBusy] = useState(null);
   const [status, setStatus] = useState(null);
   const [instr, setInstr] = useState("");
@@ -376,8 +418,8 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
   const generate = async (instruction) => {
     setBusy("gen"); setStatus(null);
     try {
-      const v = await api("/api/draft", { body: { threadId: t.id, instruction, currentDraft: d.draft || "", guide: d.guide || "" } });
-      updateDraft(t.id, { ...v, stale: false });
+      const v = await api("/api/draft", { body: { threadId: t.id, instruction, currentDraft: d.draft || "", guide: d.guide || "", signer } });
+      updateDraft(t.id, { ...v, stale: false, signer });
       setInstr("");
       setStatus({ text: "Udkast klar. Læs det igennem, ret til og send." });
     } catch (e) { setStatus({ text: "Udkastet kunne ikke laves: " + e.message }); }
@@ -392,7 +434,7 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
   const send = async (mode) => {
     setConfirm(null); setBusy(mode); setStatus(null);
     try {
-      const r = await api("/api/send", { body: { threadId: t.id, body: d.draft, mode } });
+      const r = await api("/api/send", { body: { threadId: t.id, body: d.draft, mode, signer, lang: d.language || "" } });
       if (mode === "send") {
         updateDraft(t.id, null); onSent(t.id);
         setStatus({ ok: true, text: `Sendt fra ${r.from} til ${r.to}.` + (r.fallback ? " (Adressen var ikke bekræftet i Gmail, så den gik fra hovedadressen.)" : "") });
@@ -408,9 +450,11 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
         <b>Svar til {t.customer.name || t.customer.email}</b>
         {d.language_name_da && <span className="small">på {d.language_name_da}</span>}
         <span className="sp" />
+        <SignerPick value={signer} onChange={setSigner} />
         <button className="acc" onClick={() => generate("")} disabled={!!busy}>{busy === "gen" ? "Claude skriver…" : d.draft ? "Skriv nyt udkast" : "Skriv udkast"}</button>
       </div>
       <div className="in">
+        {d.draft && d.signer !== undefined && d.signer !== signer && <div className="warn">Udkastet er skrevet med en anden afsender. Skriv et nyt udkast, eller ret hilsenen selv.</div>}
         <Guide value={d.guide || ""} onChange={(v) => updateDraft(t.id, { guide: v })} onGo={() => generate("")} busy={!!busy} hasDraft={!!d.draft} />
         {d.needs_attention?.length > 0 && <div className="warn"><b>Tjek før du sender:</b>{d.needs_attention.map((x, i) => <div key={i}>{x}</div>)}</div>}
         <div className="two">
@@ -431,18 +475,19 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
           <input type="text" value={instr} onChange={(e) => setInstr(e.target.value)} placeholder="Fortæl Claude hvad der skal ændres, fx “kortere” eller “tilbyd gratis ombytning”" />
           <button onClick={() => generate(instr || "Gør det bedre")} disabled={!d.draft || !!busy}>Ret udkastet</button>
         </div>
+        <SigPreview mailbox={t.mailbox} signer={signer} lang={d.language} />
         <div className="sendrow">
-          <span className="small mut">Sendes fra <b>{from}</b></span>
+          <span className="small mut">Sendes fra <b>{from}</b>{signer ? <> af <b>{SIGNERS[signer]}</b></> : <> – <b>vælg afsender</b></>}</span>
           <span style={{ flex: 1 }} />
           <button onClick={copy} disabled={!d.draft}>Kopiér</button>
-          <button onClick={() => setConfirm("draft")} disabled={!d.draft || !!busy}>Gem som kladde i Gmail</button>
-          <button className="pri" onClick={() => setConfirm("send")} disabled={!d.draft || !!busy}>{busy === "send" ? "Sender…" : "Send svar"}</button>
+          <button onClick={() => setConfirm("draft")} disabled={!d.draft || !signer || !!busy}>Gem som kladde i Gmail</button>
+          <button className="pri" onClick={() => setConfirm("send")} disabled={!d.draft || !signer || !!busy}>{busy === "send" ? "Sender…" : "Send svar"}</button>
         </div>
         <AddFact />
         {confirm && (
           <div className="confirm">
             <b>{confirm === "send" ? "Send svaret nu?" : "Gem som kladde i Gmail?"}</b>
-            <div className="small">Til: {t.customer.email} · Fra: {from} · I tråden “{t.subject}”</div>
+            <div className="small">Til: {t.customer.email} · Fra: {SIGNERS[signer]} | Amaroq Glamping &lt;{from}&gt; · I tråden “{t.subject}”</div>
             <div className="ctl">
               <button className="pri" onClick={() => send(confirm)}>{confirm === "send" ? "Ja, send" : "Ja, gem kladde"}</button>
               <button onClick={() => setConfirm(null)}>Fortryd</button>
@@ -669,6 +714,7 @@ function SocialActions({ c, act, onLeave, onRead, onUnread }) {
 }
 
 function SocialThread({ c, draft, updateDraft, onBack, actions }) {
+  const [signer, setSigner] = useSigner();
   const [t, setT] = useState(null);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -687,8 +733,8 @@ function SocialThread({ c, draft, updateDraft, onBack, actions }) {
   const generate = async (instruction) => {
     setBusy("gen"); setStatus(null);
     try {
-      const v = await api("/api/social/draft", { body: { id: c.id, platform: c.platform, instruction, currentDraft: d.draft || "", guide: d.guide || "" } });
-      updateDraft(c.id, { ...v, stale: false }); setInstr("");
+      const v = await api("/api/social/draft", { body: { id: c.id, platform: c.platform, instruction, currentDraft: d.draft || "", guide: d.guide || "", signer } });
+      updateDraft(c.id, { ...v, stale: false, signer }); setInstr("");
       setStatus({ text: "Udkast klar. Kopiér det, og send det fra Meta Business Suite." });
     } catch (e) { setStatus({ text: "Udkastet kunne ikke laves: " + e.message }); }
     setBusy(null);
@@ -742,6 +788,7 @@ function SocialThread({ c, draft, updateDraft, onBack, actions }) {
           <b>Svar til {name}</b>
           {d.language_name_da && <span className="small">på {d.language_name_da}</span>}
           <span className="sp" />
+          <SignerPick value={signer} onChange={setSigner} />
           <button className="acc" onClick={() => generate("")} disabled={!!busy}>{busy === "gen" ? "Claude skriver…" : d.draft ? "Skriv nyt udkast" : "Skriv udkast"}</button>
         </div>
         <div className="in">

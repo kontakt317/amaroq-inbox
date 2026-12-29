@@ -1,11 +1,13 @@
 import { gmailFor, sendError } from "../../lib/google";
 import { loadThread } from "../../lib/thread";
 import { MAILBOXES, buildReply, replySubject, OURS } from "../../lib/mail";
+import { buildSignature, bodyToHtml, SENDERS } from "../../lib/signature";
 
 // Sender (eller gemmer som kladde) et svar fra den adresse kunden skrev til.
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).end();
-  const { threadId, body, mode = "send" } = req.body || {};
+  const { threadId, body, mode = "send", signer = "", lang = "" } = req.body || {};
+  if (signer && !SENDERS[signer]) return res.status(400).json({ error: "Ukendt afsender" });
   if (!/^[0-9a-f]+$/i.test(String(threadId || ""))) return res.status(400).json({ error: "Ugyldigt id" });
   if (!body || !String(body).trim()) return res.status(400).json({ error: "Svaret er tomt" });
   const gmail = await gmailFor(req, res);
@@ -24,15 +26,18 @@ export default async function handler(req, res) {
 
     const target = t.replyTarget;
     const cc = target.ours ? [] : target.cc.map((a) => a.email).filter((e) => !OURS.test(e) && e !== t.customer.email);
+    const sig = buildSignature(sendAs, t.mailbox, signer, String(lang || "").slice(0, 5));
+    const text = String(body).replace(/\s+$/, "");
     const raw = buildReply({
       from: chosen.sendAsEmail,
-      fromName: chosen.displayName || "Amaroq Glamping",
+      fromName: signer ? `${SENDERS[signer].first} | Amaroq Glamping` : chosen.displayName || "Amaroq Glamping",
       to: [t.customer.email],
       cc,
       subject: replySubject(t.subject),
       inReplyTo: target.messageIdHeader,
       references: target.references,
-      body: String(body),
+      body: text + "\n\n-- \n" + sig.text,
+      html: `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5;color:#1f2626">${bodyToHtml(text)}</div><br>${sig.html}`,
     });
 
     // Findes der allerede en kladde i tråden, genbruges den, så der aldrig ligger dubletter.
