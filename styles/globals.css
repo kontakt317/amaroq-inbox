@@ -206,7 +206,8 @@ a{color:var(--ink)}
 
 /* topbjælke */
 .top{height:64px;background:var(--bg);color:var(--ink);border-bottom:1px solid var(--line);padding:0 20px;gap:16px}
-.top .logo{height:38px;width:auto;mix-blend-mode:multiply;filter:grayscale(1) contrast(1.6) brightness(1.25);display:block}
+.top{position:relative}
+.top .logo{height:44px;width:auto;display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}
 .top button{background:transparent;color:var(--ink);border:0;font-weight:500;padding:6px 10px;min-height:36px;border-radius:6px}
 .top button:hover{background:#2d363610}
 .top button[aria-pressed=true]{background:transparent;color:var(--ink);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:8px}
@@ -261,4 +262,4 @@ a{color:var(--ink)}
 .login h1{font-weight:500}
 .login button{background:var(--ink);color:#fff}
 .set pre{background:#fff;border:0}
-@media(max-width:720px){.main{margin:0;border-radius:0}.top{gap:8px;padding:0 10px}.top .logo{height:30px}}
+@media(max-width:720px){.main{margin:0;border-radius:0}.top{gap:8px;padding:0 10px}.top .logo{height:30px;position:static;transform:none}}
