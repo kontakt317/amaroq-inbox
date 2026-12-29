@@ -455,7 +455,6 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
         <button className="acc" onClick={() => generate("")} disabled={!!busy}>{busy === "gen" ? "Claude skriver…" : d.draft ? "Skriv nyt udkast" : "Skriv udkast"}</button>
       </div>
       <div className="in">
-        {d.draft && d.signer !== undefined && d.signer !== signer && <div className="warn">Udkastet er skrevet med en anden afsender. Skriv et nyt udkast, eller ret hilsenen selv.</div>}
         <Guide value={d.guide || ""} onChange={(v) => updateDraft(t.id, { guide: v })} onGo={() => generate("")} busy={!!busy} hasDraft={!!d.draft} />
         {d.needs_attention?.length > 0 && <div className="warn"><b>Tjek før du sender:</b>{d.needs_attention.map((x, i) => <div key={i}>{x}</div>)}</div>}
         <div className="two">
