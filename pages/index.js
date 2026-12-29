@@ -581,8 +581,8 @@ function Social() {
   const RECENT = 14 * 24 * 3600 * 1000;
   const all = (list.conversations || []).map((c) => {
     const done = st.done[c.id] && st.done[c.id] === c.updated;
-    return { ...c, done, waiting: !c.fromUs && !done && Date.now() - new Date(c.updated).getTime() < RECENT,
-      isUnread: !!st.unread[c.id] || (!c.fromUs && !done && seen[c.id] !== c.updated) };
+    const waiting = !c.fromUs && !done && Date.now() - new Date(c.updated).getTime() < RECENT;
+    return { ...c, done, waiting, isUnread: !!st.unread[c.id] || (waiting && seen[c.id] !== c.updated) };
   });
   const cnt = (k) => all.filter((c) => (k === "all" || c.platform === k) && (!onlyWaiting || c.waiting)).length;
   const vis = all.filter((c) => (plat === "all" || c.platform === plat) && (!onlyWaiting || c.waiting));
