@@ -123,7 +123,7 @@ export default function Home() {
     return (
       <div className="login"><div>
         <Head><title>Amaroq kundeservice</title></Head>
-        <img src="https://amaroq-glamping.dk/cdn/shop/files/Design_uden_navn_2.jpg?v=1674582192&width=320" alt="Amaroq" style={{ height: 56, mixBlendMode: "multiply", marginBottom: 18 }} />
+        <img src="https://amaroq-glamping.dk/cdn/shop/files/Design_uden_navn_2.jpg?v=1674582192&width=320" alt="Amaroq" style={{ height: 56, mixBlendMode: "multiply", filter: "grayscale(1) contrast(1.6) brightness(1.25)", marginBottom: 18 }} />
         <h1>Kundeservice</h1>
         <p>Alle indbakker ét sted. Log ind med kontakt@amaroq-glamping.de.</p>
         <button onClick={() => signIn("google")}>Log ind med Google</button>
