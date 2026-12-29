@@ -57,6 +57,17 @@ function SignerPick({ value, onChange, light }) {
     </label>
   );
 }
+function HeaderSigner() {
+  const [signer, setSigner] = useSigner();
+  return (
+    <label className={"hsigner" + (!signer ? " need" : "")}>Du svarer som
+      <select value={signer} onChange={(e) => setSigner(e.target.value)} aria-label="Hvem svarer">
+        <option value="">Vælg…</option>
+        {Object.entries(SIGNERS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+      </select>
+    </label>
+  );
+}
 function SigPreview({ mailbox, signer, lang }) {
   const [open, setOpen] = useState(false);
   const [sig, setSig] = useState(null);
@@ -69,7 +80,7 @@ function SigPreview({ mailbox, signer, lang }) {
   return (
     <div className="sigp">
       <button className="linkbtn" onClick={() => setOpen(!open)}>{open ? "Skjul signatur" : "Vis signaturen, der sættes under"}</button>
-      {open && !signer && <div className="small" style={{ color: "var(--acc)" }}>Vælg afsender nederst for at få navnet med i signaturen.</div>}
+      {open && !signer && <div className="small" style={{ color: "var(--acc)" }}>Vælg øverst, hvem du svarer som, for at få navnet med i signaturen.</div>}
       {open && (sig?.error ? <div className="small">Kunne ikke hente signaturen: {sig.error}</div>
         : !sig ? <div className="small"><span className="spin" />Henter…</div>
         : <iframe title="Signatur" sandbox="" srcDoc={`<body style="margin:8px;background:#fff">${sig.html}</body>`} />)}
@@ -152,6 +163,7 @@ function Inbox({ session }) {
         <h1>Amaroq kundeservice</h1>
         <span className="who">{session.user?.email}</span>
         <span className="sp" />
+        <HeaderSigner />
         <button aria-pressed={view === "inbox"} onClick={() => setView("inbox")}>Indbakke</button>
         <button aria-pressed={view === "social"} onClick={() => setView("social")}>Instagram & Messenger</button>
         <button aria-pressed={view === "set"} onClick={() => setView("set")}>Indstillinger</button>
@@ -451,7 +463,6 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
         <b>Svar til {t.customer.name || t.customer.email}</b>
         {d.language_name_da && <span className="small">på {d.language_name_da}</span>}
         <span className="sp" />
-        <SignerPick value={signer} onChange={setSigner} />
         <button className="acc" onClick={() => generate("")} disabled={!!busy}>{busy === "gen" ? "Claude skriver…" : d.draft ? "Skriv nyt udkast" : "Skriv udkast"}</button>
       </div>
       <div className="in">
@@ -477,8 +488,7 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
         </div>
         <SigPreview mailbox={t.mailbox} signer={signer} lang={d.language} />
         <div className="sendrow">
-          <span className="small mut">Sendes fra <b>{from}</b> af</span>
-          <SignerPick value={signer} onChange={setSigner} light />
+          <span className="small mut">Sendes fra <b>{from}</b> {signer ? <>af <b>{SIGNERS[signer]}</b></> : <b style={{ color: "var(--acc)" }}>– vælg øverst, hvem du svarer som</b>}</span>
           <span style={{ flex: 1 }} />
           <button onClick={copy} disabled={!d.draft}>Kopiér</button>
           <button onClick={() => setConfirm("draft")} disabled={!d.draft || !signer || !!busy}>Gem som kladde i Gmail</button>
@@ -789,7 +799,6 @@ function SocialThread({ c, draft, updateDraft, onBack, actions }) {
           <b>Svar til {name}</b>
           {d.language_name_da && <span className="small">på {d.language_name_da}</span>}
           <span className="sp" />
-          <SignerPick value={signer} onChange={setSigner} />
           <button className="acc" onClick={() => generate("")} disabled={!!busy}>{busy === "gen" ? "Claude skriver…" : d.draft ? "Skriv nyt udkast" : "Skriv udkast"}</button>
         </div>
         <div className="in">
