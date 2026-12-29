@@ -60,13 +60,33 @@ function SignerPick({ value, onChange, light }) {
 function HeaderSigner() {
   const [signer, setSigner] = useSigner();
   return (
-    <label className={"hsigner" + (!signer ? " need" : "")}>Du svarer som
-      <select value={signer} onChange={(e) => setSigner(e.target.value)} aria-label="Hvem svarer">
-        <option value="">Vælg…</option>
-        {Object.entries(SIGNERS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
-      </select>
-    </label>
+    <div className={"hsigner" + (!signer ? " need" : "")} role="group" aria-label="Hvem svarer">
+      <span className="hl">Du svarer som</span>
+      {Object.entries(SIGNERS).map(([k, n]) => (
+        <button key={k} aria-pressed={signer === k} onClick={() => setSigner(k)}>{n}</button>
+      ))}
+    </div>
   );
+}
+// Antal SoMe-samtaler, der venter på svar (samme regel som i SoMe-fanen).
+function useSocialWaiting() {
+  const [n, setN] = useState(null);
+  useEffect(() => {
+    let live = true;
+    const run = async () => {
+      try {
+        const [d, st] = await Promise.all([api("/api/social/conversations"), api("/api/social/state").catch(() => ({ done: {} }))]);
+        if (!d.configured) return live && setN(null);
+        const RECENT = 14 * 24 * 3600 * 1000;
+        const c = (d.conversations || []).filter((x) => !x.fromUs && st.done?.[x.id] !== x.updated && Date.now() - new Date(x.updated).getTime() < RECENT).length;
+        if (live) setN(c);
+      } catch {}
+    };
+    run(); const t = setInterval(run, 120000);
+    const f = () => run(); window.addEventListener("amq-social-changed", f);
+    return () => { live = false; clearInterval(t); window.removeEventListener("amq-social-changed", f); };
+  }, []);
+  return n;
 }
 function SigPreview({ mailbox, signer, lang }) {
   const [open, setOpen] = useState(false);
@@ -147,6 +167,8 @@ function Inbox({ session }) {
   const loadSettings = useCallback(() => api("/api/settings").then(setSettings).catch(() => {}), []);
   useEffect(() => { loadSettings(); }, [loadSettings]);
 
+  const socialWaiting = useSocialWaiting();
+  const mailWaiting = threads.filter((t) => !t.fromUs).length;
   const count = (k) => threads.filter((t) => (k === "all" || t.mailbox === k) && (!onlyWaiting || !t.fromUs)).length;
   const ql = q.toLowerCase();
   const visible = threads.filter((t) => (mb === "all" || t.mailbox === mb) && (!onlyWaiting || !t.fromUs) &&
@@ -158,16 +180,14 @@ function Inbox({ session }) {
 
   return (
     <>
-      <Head><title>Amaroq kundeservice</title><meta name="viewport" content="width=device-width, initial-scale=1" /></Head>
+      <Head><title>{mailWaiting + (socialWaiting || 0) > 0 ? `(${mailWaiting + (socialWaiting || 0)}) ` : ""}Amaroq kundeservice</title><meta name="viewport" content="width=device-width, initial-scale=1" /></Head>
       <header className="top">
-        <h1>Amaroq kundeservice</h1>
-        <span className="who">{session.user?.email}</span>
-        <span className="sp" />
         <HeaderSigner />
-        <button aria-pressed={view === "inbox"} onClick={() => setView("inbox")}>Indbakke</button>
-        <button aria-pressed={view === "social"} onClick={() => setView("social")}>Instagram & Messenger</button>
+        <span className="sp" />
+        <button aria-pressed={view === "inbox"} onClick={() => setView("inbox")}>Email{mailWaiting > 0 && <span className="cnt" aria-label={`${mailWaiting} venter på svar`}>{mailWaiting}</span>}</button>
+        <button aria-pressed={view === "social"} onClick={() => setView("social")}>SoMe{socialWaiting > 0 && <span className="cnt" aria-label={`${socialWaiting} venter på svar`}>{socialWaiting}</span>}</button>
         <button aria-pressed={view === "set"} onClick={() => setView("set")}>Indstillinger</button>
-        <button onClick={() => signOut()}>Log ud</button>
+        <button onClick={() => signOut()} title={session.user?.email}>Log ud</button>
       </header>
       {view === "social" ? <Social /> :
       <div className={"app" + (sel || view === "set" ? " open" : "")}>
@@ -246,7 +266,7 @@ function Thread({ id, draft, updateDraft, onBack, onSent, onUnread, onArchived }
     return () => { live = false; };
   }, [id]);
 
-  if (err) return <div className="wrap"><button className="back" onClick={onBack}>← Indbakke</button><div className="msg">Kunne ikke åbne samtalen: {err}</div></div>;
+  if (err) return <div className="wrap"><button className="back" onClick={onBack}>← Email</button><div className="msg">Kunne ikke åbne samtalen: {err}</div></div>;
   if (!t) return <div className="wrap"><div className="msg"><span className="spin" />Henter samtalen…</div></div>;
 
   const lang = guessLang(t.messages.filter((m) => !m.ours).map((m) => m.clean).join(" ").slice(0, 3000), t.customer.email);
@@ -278,7 +298,7 @@ function Thread({ id, draft, updateDraft, onBack, onSent, onUnread, onArchived }
 
   return (
     <div className="wrap">
-      <button className="back" onClick={onBack}>← Indbakke</button>
+      <button className="back" onClick={onBack}>← Email</button>
       <ThreadActions t={t} setT={setT} onUnread={onUnread} onArchived={onArchived} />
       <div className="hd">
         <h2>{t.subject || "(intet emne)"}</h2>
@@ -576,7 +596,7 @@ function Settings({ settings, reload, onBack }) {
   );
   return (
     <div className="wrap set">
-      <button className="back" onClick={onBack}>← Indbakke</button>
+      <button className="back" onClick={onBack}>← Email</button>
       <h2>Indstillinger</h2>
       <p className="mut">Claude læser vidensbasen og tonen, hver gang den skriver et udkast. Ret direkte her og tryk Gem.</p>
       {!settings ? <p><span className="spin" />Henter…</p> : <>
@@ -635,7 +655,7 @@ function Social() {
   }, []);
   const stateAct = useCallback(async (c, action) => {
     const v = await api("/api/social/state", { body: { id: c.id, action, updated: c.updated } });
-    setSt(v); return v;
+    setSt(v); window.dispatchEvent(new Event("amq-social-changed")); return v;
   }, []);
   const load = useCallback(async () => {
     setList((s) => ({ ...s, loading: true }));
@@ -783,14 +803,14 @@ function SocialThread({ c, draft, updateDraft, onBack, actions }) {
   };
   const copy = async () => { try { await navigator.clipboard.writeText(d.draft || ""); setStatus({ ok: true, text: "Kopieret. Indsæt svaret i Meta Business Suite." }); } catch {} };
 
-  if (err) return <div className="wrap"><button className="back" onClick={onBack}>← Beskeder</button><div className="msg">Kunne ikke åbne samtalen: {err}</div></div>;
+  if (err) return <div className="wrap"><button className="back" onClick={onBack}>← SoMe</button><div className="msg">Kunne ikke åbne samtalen: {err}</div></div>;
   if (!t) return <div className="wrap"><div className="msg"><span className="spin" />Henter samtalen…</div></div>;
   const left = windowLeft(t.lastCustomerAt);
   const name = t.customer.name || c.customer.name || "kunden";
 
   return (
     <div className="wrap">
-      <button className="back" onClick={onBack}>← Beskeder</button>
+      <button className="back" onClick={onBack}>← SoMe</button>
       {actions}
       <div className="hd">
         <h2>{name}</h2>

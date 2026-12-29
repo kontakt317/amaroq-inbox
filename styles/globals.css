@@ -181,7 +181,10 @@ a{color:var(--acc)}
 .sigp iframe{width:100%;height:190px;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:6px}
 .signer.light select{background:var(--panel);color:var(--ink);border-color:var(--line)}
 .signer.need select{outline:2px solid var(--acc)}
-.hsigner{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
-.hsigner select{font:inherit;font-size:14px;border-radius:8px;padding:4px 8px;min-height:34px;border:1px solid #ffffff60;background:var(--brand-ink);color:var(--brand)}
-.hsigner.need select{outline:2px solid var(--acc)}
-@media(max-width:720px){.hsigner{font-size:0}.hsigner select{font-size:14px}}
+.hsigner{display:flex;align-items:center;gap:4px;padding:3px;border-radius:10px;background:#ffffff14}
+.hsigner .hl{font-size:13px;opacity:.85;margin:0 6px 0 4px;white-space:nowrap}
+.top .hsigner button{min-height:32px;padding:4px 12px;border-color:transparent}
+.top .hsigner button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.hsigner.need{outline:2px solid var(--acc)}
+.cnt{display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;margin-left:6px;border-radius:99px;background:var(--acc);color:#fff;font-size:11px;font-weight:700;text-align:center;vertical-align:1px}
+@media(max-width:720px){.hsigner .hl{display:none}}
