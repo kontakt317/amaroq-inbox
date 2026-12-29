@@ -683,7 +683,7 @@ function SocialThread({ c, draft, updateDraft, onBack }) {
         {t.messages.map((m) => (
           <div key={m.id} className={"bub" + (m.ours ? " ours" : "")}>
             <div className="bt">{m.text || (m.attachments.length ? "" : m.label || "(tom besked)")}</div>
-            {safeUrl(m.link) && <a className="small" href={m.link} target="_blank" rel="noopener noreferrer">Se på Instagram</a>}
+            {safeUrl(m.link) && <a className="small" href={m.link} target="_blank" rel="noopener noreferrer">Åbn story/opslag</a>}
             {m.attachments.map((a, i) => safeUrl(a.url)
               ? (a.image ? <a key={i} href={a.url} target="_blank" rel="noopener noreferrer"><img src={a.url} alt={a.name} /></a>
                 : <a key={i} className="small" href={a.url} target="_blank" rel="noopener noreferrer">{a.name}</a>)
