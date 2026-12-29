@@ -27,7 +27,14 @@ export default async function handler(req, res) {
     const target = t.replyTarget;
     const cc = target.ours ? [] : target.cc.map((a) => a.email).filter((e) => !OURS.test(e) && e !== t.customer.email);
     const sig = buildSignature(sendAs, t.mailbox, signer, String(lang || "").slice(0, 5));
-    const text = String(body).replace(/\s+$/, "");
+    // Navnet står i signaturen, så en løs navnelinje til sidst i teksten fjernes.
+    let text = String(body).replace(/\s+$/, "");
+    const names = Object.values(SENDERS).flatMap((x) => [x.first, x.name]).concat(["Amaroq Glamping"]);
+    for (let i = 0; i < 2; i++) {
+      const lines = text.split("\n");
+      const last = (lines[lines.length - 1] || "").trim().replace(/^[-–\/]\s*/, "");
+      if (lines.length > 1 && names.some((n) => last.toLowerCase() === n.toLowerCase())) text = lines.slice(0, -1).join("\n").replace(/\s+$/, "");
+    }
     const raw = buildReply({
       from: chosen.sendAsEmail,
       fromName: signer ? `${SENDERS[signer].first} | Amaroq Glamping` : chosen.displayName || "Amaroq Glamping",
