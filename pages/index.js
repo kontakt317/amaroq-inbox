@@ -427,17 +427,28 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
   const [confirm, setConfirm] = useState(null);
   const d = draft || {};
   const from = FROM[t.mailbox];
+  const last = t.messages[t.messages.length - 1];
+  const lastId = last?.id || "";
 
-  const generate = async (instruction) => {
+  const generate = async (instruction, auto) => {
     setBusy("gen"); setStatus(null);
     try {
-      const v = await api("/api/draft", { body: { threadId: t.id, instruction, currentDraft: d.draft || "", guide: d.guide || "", signer } });
-      updateDraft(t.id, { ...v, stale: false, signer });
+      const v = await api("/api/draft", { body: { threadId: t.id, instruction, currentDraft: d.draft || "", guide: auto ? "" : d.guide || "", signer } });
+      updateDraft(t.id, { ...v, stale: false, signer, autoFor: lastId, edited: false });
       setInstr("");
-      setStatus({ text: "Udkast klar. Læs det igennem, ret til og send." });
+      setStatus({ text: auto ? "Claude har skrevet et udkast. Læs det igennem, ret til eller skriv om ud fra dine egne instrukser." : "Udkast klar. Læs det igennem, ret til og send." });
     } catch (e) { setStatus({ text: "Udkastet kunne ikke laves: " + e.message }); }
     setBusy(null);
   };
+  // Automatisk udkast: én gang pr. ny kundebesked, og aldrig oven i noget, man selv har rettet.
+  const autoRef = useRef("");
+  useEffect(() => {
+    if (!last || last.ours || autoRef.current === lastId) return;
+    if (d.draft && (d.autoFor === lastId || d.edited || !d.autoFor)) return;
+    autoRef.current = lastId;
+    generate("", true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastId]);
   const retranslate = async () => {
     setBusy("tr");
     try { const r = await api("/api/translate", { body: { text: d.draft } }); updateDraft(t.id, { draft_da: r.da, stale: false }); }
@@ -471,7 +482,7 @@ function Composer({ t, draft, updateDraft, onSent, ordersLoading }) {
         <div className="two">
           <div>
             <label htmlFor="draft">Svar til kunden{d.language_name_da ? ` (${d.language_name_da})` : ""}</label>
-            <textarea id="draft" value={d.draft || ""} placeholder="Tryk “Skriv udkast”, eller skriv selv." onChange={(e) => updateDraft(t.id, { draft: e.target.value, stale: !!d.draft_da })} />
+            <textarea id="draft" value={d.draft || ""} placeholder="Tryk “Skriv udkast”, eller skriv selv." onChange={(e) => updateDraft(t.id, { draft: e.target.value, stale: !!d.draft_da, edited: true })} />
           </div>
           <div>
             <label htmlFor="da-draft">Dansk version, så du kan læse med</label>
@@ -741,15 +752,25 @@ function SocialThread({ c, draft, updateDraft, onBack, actions }) {
   }, [c.id]);
   const d = draft || {};
 
-  const generate = async (instruction) => {
+  const generate = async (instruction, auto) => {
     setBusy("gen"); setStatus(null);
     try {
-      const v = await api("/api/social/draft", { body: { id: c.id, platform: c.platform, instruction, currentDraft: d.draft || "", guide: d.guide || "", signer } });
-      updateDraft(c.id, { ...v, stale: false, signer }); setInstr("");
-      setStatus({ text: "Udkast klar. Kopiér det, og send det fra Meta Business Suite." });
+      const v = await api("/api/social/draft", { body: { id: c.id, platform: c.platform, instruction, currentDraft: d.draft || "", guide: auto ? "" : d.guide || "", signer } });
+      updateDraft(c.id, { ...v, stale: false, signer, autoFor: c.updated, edited: false }); setInstr("");
+      setStatus({ text: auto ? "Claude har skrevet et udkast. Ret til, eller skriv om ud fra dine egne instrukser." : "Udkast klar. Kopiér det, og send det fra Meta Business Suite." });
     } catch (e) { setStatus({ text: "Udkastet kunne ikke laves: " + e.message }); }
     setBusy(null);
   };
+  const autoRef = useRef("");
+  useEffect(() => {
+    if (!t || c.done || c.fromUs || autoRef.current === c.updated) return;
+    const lastMsg = t.messages[t.messages.length - 1];
+    if (!lastMsg || lastMsg.ours) return;
+    if (d.draft && (d.autoFor === c.updated || d.edited || !d.autoFor)) return;
+    autoRef.current = c.updated;
+    generate("", true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t, c.updated]);
   const retranslate = async () => {
     setBusy("tr");
     try { const r = await api("/api/translate", { body: { text: d.draft } }); updateDraft(c.id, { draft_da: r.da, stale: false }); } catch {}
@@ -808,7 +829,7 @@ function SocialThread({ c, draft, updateDraft, onBack, actions }) {
           <div className="two">
             <div>
               <label htmlFor="sdraft">Svar til kunden{d.language_name_da ? ` (${d.language_name_da})` : ""}</label>
-              <textarea id="sdraft" value={d.draft || ""} placeholder="Tryk “Skriv udkast”, eller skriv selv." onChange={(e) => updateDraft(c.id, { draft: e.target.value, stale: !!d.draft_da })} />
+              <textarea id="sdraft" value={d.draft || ""} placeholder="Tryk “Skriv udkast”, eller skriv selv." onChange={(e) => updateDraft(c.id, { draft: e.target.value, stale: !!d.draft_da, edited: true })} />
             </div>
             <div>
               <label htmlFor="sda">Dansk version</label>
@@ -838,14 +859,14 @@ function SocialThread({ c, draft, updateDraft, onBack, actions }) {
 
 function Guide({ value, onChange, onGo, busy, hasDraft }) {
   const [open, setOpen] = useState(!!value);
-  if (!open) return <button className="linkbtn guide-open" onClick={() => setOpen(true)}>+ Beskriv, hvad svaret skal indeholde</button>;
+  if (!open) return <button className="linkbtn guide-open" onClick={() => setOpen(true)}>{hasDraft ? "+ Skriv om ud fra dine egne instrukser" : "+ Beskriv, hvad svaret skal indeholde"}</button>;
   return (
     <div className="guide">
       <label htmlFor="guide">Hvad skal svaret indeholde? <span className="mut">(skriv på dansk – Claude skriver svaret på kundens sprog)</span></label>
       <textarea id="guide" rows={3} value={value} onChange={(e) => onChange(e.target.value)}
         placeholder="Fx: Beklag ventetiden. Ordren blev sendt i dag med PostNord. Tilbyd 10 % rabat på næste køb med koden SORRY10." />
       <div className="ctl">
-        <button className="acc" onClick={onGo} disabled={busy || !value.trim()}>{busy ? "Claude skriver…" : hasDraft ? "Skriv nyt udkast ud fra dette" : "Skriv udkast ud fra dette"}</button>
+        <button className="acc" onClick={onGo} disabled={busy || !value.trim()}>{busy ? "Claude skriver…" : hasDraft ? "Skriv om ud fra dette" : "Skriv udkast ud fra dette"}</button>
         <button onClick={() => { onChange(""); setOpen(false); }} disabled={busy}>Fjern</button>
       </div>
     </div>
