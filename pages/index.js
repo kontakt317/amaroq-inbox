@@ -522,13 +522,16 @@ function Composer({ kind, t, item, draft, updateDraft, onSent, onNoReply, lastId
   }, [lastId, social?.lastCustomerIsLast]);
 
   // Ret i én boks → den anden oversættes automatisk efter en kort pause
+  const base = useRef(null); // begge tekster, som de så ud før en igangværende rettelse
   const edit = (side, value) => {
+    if (!base.current) base.current = { draft: dRef.current.draft || "", draft_da: dRef.current.draft_da || "" };
     const patch = side === "orig" ? { draft: value } : { draft_da: value };
     updateDraft({ ...patch, edited: true });
     clearTimeout(timer.current);
     const my = ++seq.current;
     timer.current = setTimeout(async () => {
       const cur = dRef.current;
+      const b = base.current || {}; base.current = null;
       const text = side === "orig" ? cur.draft : cur.draft_da;
       if (!text || !text.trim()) return;
       setSyncing(side === "orig" ? "da" : "orig");
@@ -539,7 +542,7 @@ function Composer({ kind, t, item, draft, updateDraft, onSent, onNoReply, lastId
         } else {
           const to = lang || "da";
           if (to === "da") { if (my === seq.current) updateDraft({ draft: text }); }
-          else { const r = await api("/api/translate", { body: { text, to } }); if (my === seq.current) updateDraft({ draft: r.text }); }
+          else { const r = await api("/api/translate", { body: { text, to, current: b.draft || cur.draft || "", prevDa: b.draft_da || "" } }); if (my === seq.current) updateDraft({ draft: r.text }); }
         }
       } catch { setStatus({ text: "Oversættelsen fejlede. Prøv at rette igen." }); }
       if (my === seq.current) setSyncing(null);
