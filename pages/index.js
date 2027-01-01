@@ -201,23 +201,27 @@ function Inbox({ session }) {
       <div className={"app" + (sel || view === "set" ? " open" : "")}>
         <section className="col list" aria-label="Samtaler">
           <div className="filters">
-            <div className="chips">
-              {[["all", "Alle"], ...Object.entries(MB)].map(([k, l]) => (
-                <button key={k} className="chip" aria-pressed={mb === k} onClick={() => setMb(k)}>{l}<b>{count(k)}</b></button>
-              ))}
-            </div>
-            <div className="row2">
+            <div className="fgroup">
+              <div className="flabel">Indbakke</div>
               <div className="chips">
+                {[["all", "Alle"], ...Object.entries(MB)].map(([k, l]) => (
+                  <button key={k} className="chip" aria-pressed={mb === k} onClick={() => setMb(k)}>{l}<b>{count(k)}</b></button>
+                ))}
+              </div>
+              <div className="chips" style={{ marginTop: 6 }}>
                 <button className="chip" aria-pressed={onlyWaiting} onClick={() => setOnlyWaiting(true)}>Mangler svar</button>
                 <button className="chip" aria-pressed={!onlyWaiting} onClick={() => setOnlyWaiting(false)}>Alle</button>
+                <span style={{ flex: 1 }} />
+                <button className="chip" onClick={loadList} disabled={listState.loading}>{listState.loading ? "Henter…" : "Opdater"}</button>
               </div>
-              <span style={{ flex: 1 }} />
-              <button className="chip" onClick={loadList} disabled={listState.loading}>{listState.loading ? "Henter…" : "Opdater"}</button>
             </div>
-            <div className="chips who-chips" role="group" aria-label="Tildelt til">
-              {[["all", "Alle"], ...Object.entries(SIGNERS), ["none", "Ikke tildelt"]].map(([k, l]) => (
-                <button key={k} className="chip" aria-pressed={who === k} onClick={() => pickWho(k)}>{l}<b>{whoCount(k)}</b></button>
-              ))}
+            <div className="fgroup who">
+              <div className="flabel">Tildelt til</div>
+              <div className="chips who-chips" role="group" aria-label="Tildelt til">
+                {[["all", "Alle"], ...Object.entries(SIGNERS), ["none", "Ikke tildelt"]].map(([k, l]) => (
+                  <button key={k} className="chip pchip" aria-pressed={who === k} onClick={() => pickWho(k)}>{l}<b>{whoCount(k)}</b></button>
+                ))}
+              </div>
             </div>
             <div className="row2"><input type="text" placeholder="Søg i navn, emne, tekst" aria-label="Søg" value={q} onChange={(e) => setQ(e.target.value)} /></div>
             {listState.at && <div className="small mut" style={{ marginTop: 6 }}>Hentet {new Date(listState.at).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })}</div>}
