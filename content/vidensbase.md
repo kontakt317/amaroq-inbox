@@ -103,3 +103,10 @@ Forsinket eller forsvundet pakke: vi starter en eftersøgning hos fragtfirmaet. 
 - Fragtpriser til Tyskland og øvrige lande:
 - Reservedele (fx stænger, lynlåse, bund) og priser:
 - B2B / campingpladser, kontaktperson:
+
+## Guides til opslåning og vedligehold 
+videoguides til hvordan man slår teltet op, vedligeholder og rengør findes på disse sider:
+
+DE og internationale: https://amaroq-glamping.de/pages/guides (ret selv landedomæne)
+DK https://amaroq-glamping.dk/pages/videoguide
+SE https://amaroq-glamping.se/pages/video-guide
