@@ -39,7 +39,8 @@ textarea:focus,input:focus{outline:none;border-color:var(--acc)}
 .login p{color:var(--mut)}
 
 /* Tre spalter */
-.shell{display:grid;grid-template-columns:clamp(200px,16vw,240px) clamp(320px,26vw,400px) 1fr;height:100vh}
+.shell{display:grid;grid-template-columns:clamp(200px,16vw,240px) clamp(320px,26vw,400px) 1fr;grid-template-rows:minmax(0,1fr);height:100vh}
+.nav,.list,.main{min-height:0}
 .nav{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 12px;overflow:auto}
 .brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:14.5px;padding:0 8px 20px}
 .brand.big{justify-content:center;font-size:22px;padding-bottom:8px}

@@ -35,6 +35,8 @@ Dagens dato: ${new Date().toISOString().slice(0, 10)}
 ORDREDATA:
 ${orders}
 
+EMNE: ${t.subject || "(intet emne)"}
+
 TRÅD (ældste først):
 ${thread}
 

@@ -133,11 +133,17 @@ function App({ session }) {
   const reload = useCallback(() => { loadMail(); loadSocial(); }, [loadMail, loadSocial]);
   useEffect(() => { reload(); const t = setInterval(reload, 120000); return () => clearInterval(t); }, [reload]);
 
+  // Danske emner fra tidligere resuméer (koster ikke ekstra kald)
+  const [daSubj, setDaSubj] = useState({});
+  useEffect(() => {
+    const o = store("amq-overview", {});
+    setDaSubj(Object.fromEntries(Object.entries(o).filter(([, v]) => v && v.subject_da).map(([k, v]) => [k, v.subject_da])));
+  }, [sel, threads]);
   // Én fælles liste: mails + SoMe
   const items = [
     ...threads.map((t) => ({
       key: "m:" + t.id, kind: "mail", id: t.id, ch: t.mailbox, from: t.customer.name || t.customer.email,
-      date: t.date, summary: t.subject, snippet: t.snippet, assignee: t.assignee || "", waiting: !t.fromUs, unread: t.unread, count: t.count, raw: t,
+      date: t.date, summary: daSubj[t.id] || t.subject, snippet: t.snippet, assignee: t.assignee || "", waiting: !t.fromUs, unread: t.unread, count: t.count, raw: t,
     })),
     ...(social.conversations || []).map((c) => {
       const done = sst.done[c.id] && sst.done[c.id] === c.updated;
