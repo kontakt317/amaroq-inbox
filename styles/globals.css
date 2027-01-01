@@ -279,3 +279,6 @@ a{color:var(--ink)}
 .whogrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .whogrid .wide{grid-column:1/-1}
 .whogrid .chip{justify-content:center;width:100%;display:flex;align-items:center;gap:6px}
+.mbgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.mbgrid .wide{grid-column:1/-1}
+.mbgrid .chip{justify-content:center;width:100%;display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

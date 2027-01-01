@@ -3,7 +3,7 @@ import { useSession, signIn, signOut } from "next-auth/react";
 import Head from "next/head";
 import { createPortal } from "react-dom";
 
-const MB = { de: ".de (DE/FR/COM)", dk: ".dk", se: ".se" };
+const MB = { dk: ".dk", se: ".se", de: "Internationale" };
 const FROM = { de: "kontakt@amaroq-glamping.de", dk: "kontakt@amaroq-glamping.dk", se: "kontakt@amaroq-glamping.se" };
 const LANGS = { da: "dansk", sv: "svensk", de: "tysk", fr: "fransk", en: "engelsk", nl: "hollandsk", it: "italiensk", es: "spansk", no: "norsk", pl: "polsk", fi: "finsk", pt: "portugisisk" };
 const FIN = { PAID: "Betalt", PENDING: "Afventer betaling", REFUNDED: "Refunderet", PARTIALLY_REFUNDED: "Delvist refunderet", AUTHORIZED: "Autoriseret", VOIDED: "Annulleret", PARTIALLY_PAID: "Delvist betalt" };
@@ -203,9 +203,10 @@ function Inbox({ session }) {
           <div className="filters">
             <div className="fgroup">
               <div className="flabel">Indbakke</div>
-              <div className="chips">
-                {[["all", "Alle"], ...Object.entries(MB)].map(([k, l]) => (
-                  <button key={k} className="chip" aria-pressed={mb === k} onClick={() => setMb(k)}>{l}<b>{count(k)}</b></button>
+              <div className="mbgrid">
+                <button className="chip wide" aria-pressed={mb === "all"} onClick={() => setMb("all")}>Alle indbakker<b>{count("all")}</b></button>
+                {Object.entries(MB).map(([k, l]) => (
+                  <button key={k} className="chip" aria-pressed={mb === k} onClick={() => setMb(k)} title={k === "de" ? "kontakt@amaroq-glamping.de – Tyskland, Frankrig og .com" : undefined}>{l}<b>{count(k)}</b></button>
                 ))}
               </div>
               <div className="chips" style={{ marginTop: 6 }}>
@@ -239,7 +240,7 @@ function Inbox({ session }) {
                 <div className="tags">
                   {t.fromUs ? <span className="tag done">Besvaret</span> : <span className="tag wait">Venter</span>}
                   {t.assignee && <span className="tag who">{SIGNERS[t.assignee]}</span>}
-                  <span className="tag">{MB[t.mailbox].split(" ")[0]}</span>
+                  <span className="tag">{MB[t.mailbox]}</span>
                   {t.lang && <span className="tag">{LANGS[t.lang] || t.lang}</span>}
                   {drafts[t.id]?.draft && <span className="tag dr">Udkast</span>}
                   {t.count > 1 && <span className="tag">{t.count} mails</span>}
