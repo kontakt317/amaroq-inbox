@@ -282,3 +282,5 @@ a{color:var(--ink)}
 .mbgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .mbgrid .wide{grid-column:1/-1}
 .mbgrid .chip{justify-content:center;width:100%;display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mbgrid{grid-template-columns:minmax(0,.8fr) minmax(0,.8fr) minmax(0,1.5fr)}
+.mbgrid .chip{padding-left:8px;padding-right:8px}
