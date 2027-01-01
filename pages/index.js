@@ -217,11 +217,13 @@ function Inbox({ session }) {
             </div>
             <div className="fgroup who">
               <div className="flabel">Tildelt til</div>
-              <div className="chips who-chips" role="group" aria-label="Tildelt til">
-                {[["all", "Alle"], ...Object.entries(SIGNERS), ["none", "Ikke tildelt"]].map(([k, l]) => (
-                  <button key={k} className="chip pchip" aria-pressed={who === k} onClick={() => pickWho(k)}>{l}<b>{whoCount(k)}</b></button>
+              <div className="whogrid" role="group" aria-label="Tildelt til">
+                <button className="chip pchip wide" aria-pressed={who === "none"} onClick={() => pickWho(who === "none" ? "all" : "none")}>Ikke tildelt<b>{whoCount("none")}</b></button>
+                {Object.entries(SIGNERS).map(([k, l]) => (
+                  <button key={k} className="chip pchip" aria-pressed={who === k} onClick={() => pickWho(who === k ? "all" : k)}>{l}<b>{whoCount(k)}</b></button>
                 ))}
               </div>
+              {who !== "all" && <button className="linkbtn small" style={{ marginTop: 4 }} onClick={() => pickWho("all")}>Vis alle</button>}
             </div>
             <div className="row2"><input type="text" placeholder="Søg i navn, emne, tekst" aria-label="Søg" value={q} onChange={(e) => setQ(e.target.value)} /></div>
             {listState.at && <div className="small mut" style={{ marginTop: 6 }}>Hentet {new Date(listState.at).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })}</div>}
