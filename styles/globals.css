@@ -263,3 +263,9 @@ a{color:var(--ink)}
 .login button{background:var(--ink);color:#fff}
 .set pre{background:#fff;border:0}
 @media(max-width:720px){.main{margin:0;border-radius:0}.top{gap:8px;padding:0 10px}.top .logo{height:30px;position:static;transform:none}}
+
+.who-chips{margin-top:8px}
+.tag.who{background:var(--ink);color:#fff}
+.assign{display:inline-flex;align-items:center;gap:4px;margin-left:auto;background:#fff;border:1px solid var(--line);border-radius:99px;padding:2px 4px 2px 10px}
+.assign button{border:0;border-radius:99px;min-height:30px;padding:3px 12px}
+.assign button[aria-pressed=true]{background:var(--ink);color:#fff}

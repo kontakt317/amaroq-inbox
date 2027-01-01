@@ -137,6 +137,9 @@ function Inbox({ session }) {
   const [threads, setThreads] = useState([]);
   const [listState, setListState] = useState({ loading: true, error: null, at: null });
   const [mb, setMb] = useState("all");
+  const [who, setWho] = useState("all");
+  useEffect(() => { try { const v = localStorage.getItem("amq-who-filter"); if (v) setWho(v); } catch {} }, []);
+  const pickWho = (w) => { setWho(w); try { localStorage.setItem("amq-who-filter", w); } catch {} };
   const [onlyWaiting, setOnlyWaiting] = useState(true);
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(null);
@@ -170,11 +173,14 @@ function Inbox({ session }) {
 
   const socialWaiting = useSocialWaiting();
   const mailWaiting = threads.filter((t) => !t.fromUs).length;
-  const count = (k) => threads.filter((t) => (k === "all" || t.mailbox === k) && (!onlyWaiting || !t.fromUs)).length;
+  const okWho = (t, w) => w === "all" || (w === "none" ? !t.assignee : t.assignee === w);
+  const count = (k) => threads.filter((t) => (k === "all" || t.mailbox === k) && (!onlyWaiting || !t.fromUs) && okWho(t, who)).length;
+  const whoCount = (w) => threads.filter((t) => (mb === "all" || t.mailbox === mb) && (!onlyWaiting || !t.fromUs) && okWho(t, w)).length;
   const ql = q.toLowerCase();
-  const visible = threads.filter((t) => (mb === "all" || t.mailbox === mb) && (!onlyWaiting || !t.fromUs) &&
+  const visible = threads.filter((t) => (mb === "all" || t.mailbox === mb) && (!onlyWaiting || !t.fromUs) && okWho(t, who) &&
     (!ql || `${t.customer.name} ${t.customer.email} ${t.subject} ${t.snippet}`.toLowerCase().includes(ql)));
 
+  const setAssignee = (id, assignee) => setThreads((ts) => ts.map((t) => (t.id === id ? { ...t, assignee } : t)));
   const markReplied = (id) => setThreads((ts) => ts.map((t) => (t.id === id ? { ...t, fromUs: true, unread: false } : t)));
   const setUnread = (id, unread) => setThreads((ts) => ts.map((t) => (t.id === id ? { ...t, unread } : t)));
   const removeThread = (id) => { setThreads((ts) => ts.filter((t) => t.id !== id)); setSel(null); };
@@ -208,6 +214,11 @@ function Inbox({ session }) {
               <span style={{ flex: 1 }} />
               <button className="chip" onClick={loadList} disabled={listState.loading}>{listState.loading ? "Henter…" : "Opdater"}</button>
             </div>
+            <div className="chips who-chips" role="group" aria-label="Tildelt til">
+              {[["all", "Alle"], ...Object.entries(SIGNERS), ["none", "Ikke tildelt"]].map(([k, l]) => (
+                <button key={k} className="chip" aria-pressed={who === k} onClick={() => pickWho(k)}>{l}<b>{whoCount(k)}</b></button>
+              ))}
+            </div>
             <div className="row2"><input type="text" placeholder="Søg i navn, emne, tekst" aria-label="Søg" value={q} onChange={(e) => setQ(e.target.value)} /></div>
             {listState.at && <div className="small mut" style={{ marginTop: 6 }}>Hentet {new Date(listState.at).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })}</div>}
           </div>
@@ -221,6 +232,7 @@ function Inbox({ session }) {
                 <div className="sn">{t.snippet}</div>
                 <div className="tags">
                   {t.fromUs ? <span className="tag done">Besvaret</span> : <span className="tag wait">Venter</span>}
+                  {t.assignee && <span className="tag who">{SIGNERS[t.assignee]}</span>}
                   <span className="tag">{MB[t.mailbox].split(" ")[0]}</span>
                   {t.lang && <span className="tag">{LANGS[t.lang] || t.lang}</span>}
                   {drafts[t.id]?.draft && <span className="tag dr">Udkast</span>}
@@ -232,7 +244,8 @@ function Inbox({ session }) {
 
         <section className="col main" aria-label="Samtale">
           {view === "set" ? <Settings settings={settings} reload={loadSettings} onBack={() => setView("inbox")} />
-            : sel ? <Thread key={sel} id={sel} draft={drafts[sel]} updateDraft={updateDraft} onBack={() => setSel(null)} onSent={markReplied} onUnread={setUnread} onArchived={removeThread} />
+            : sel ? <Thread key={sel} id={sel} draft={drafts[sel]} updateDraft={updateDraft} onBack={() => setSel(null)} onSent={markReplied} onUnread={setUnread} onArchived={removeThread}
+              assignee={threads.find((x) => x.id === sel)?.assignee || ""} onAssign={setAssignee} />
             : <div className="wrap"><div className="empty">Vælg en samtale til venstre. Kunder, der venter på svar, står øverst.</div></div>}
         </section>
         <aside className="col side" id="side-slot" aria-label="Kunde og ordrer" />
@@ -241,7 +254,7 @@ function Inbox({ session }) {
   );
 }
 
-function Thread({ id, draft, updateDraft, onBack, onSent, onUnread, onArchived }) {
+function Thread({ id, draft, updateDraft, onBack, onSent, onUnread, onArchived, assignee, onAssign }) {
   const [t, setT] = useState(null);
   const [err, setErr] = useState(null);
   const [orders, setOrders] = useState({ loading: true });
@@ -301,7 +314,7 @@ function Thread({ id, draft, updateDraft, onBack, onSent, onUnread, onArchived }
   return (
     <div className="wrap">
       <button className="back" onClick={onBack}>← Email</button>
-      <ThreadActions t={t} setT={setT} onUnread={onUnread} onArchived={onArchived} />
+      <ThreadActions t={t} setT={setT} onUnread={onUnread} onArchived={onArchived} assignee={assignee} onAssign={onAssign} />
       <div className="hd">
         <h2>{t.subject || "(intet emne)"}</h2>
         <div className="meta">
@@ -376,9 +389,15 @@ function Overview({ ov, state, make, messages, open, setOpen, renderMail }) {
   );
 }
 
-function ThreadActions({ t, setT, onUnread, onArchived }) {
+function ThreadActions({ t, setT, onUnread, onArchived, assignee, onAssign }) {
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
+  const assign = async (w) => {
+    setBusy("as-" + w); setErr(null);
+    try { await api("/api/assign", { body: { threadId: t.id, who: w } }); onAssign(t.id, w); }
+    catch (e) { setErr(e.reason === "no_scope" ? "scope" : e.message); }
+    setBusy(null);
+  };
   const act = async (action) => {
     setBusy(action); setErr(null);
     try {
@@ -393,6 +412,12 @@ function ThreadActions({ t, setT, onUnread, onArchived }) {
     <div className="tacts">
       <button onClick={() => act(t.unread ? "read" : "unread")} disabled={!!busy}>{busy === "read" || busy === "unread" ? "…" : t.unread ? "Markér som læst" : "Markér som ulæst"}</button>
       <button onClick={() => act("archive")} disabled={!!busy} title="Arkiverer tråden i Gmail. Den kommer tilbage, hvis kunden skriver igen.">{busy === "archive" ? "Arkiverer…" : "Intet svar nødvendigt"}</button>
+      <span className="assign" role="group" aria-label="Tildel til">
+        <span className="small mut">Tildel:</span>
+        {Object.entries(SIGNERS).map(([k, n]) => (
+          <button key={k} aria-pressed={assignee === k} onClick={() => assign(assignee === k ? "" : k)} disabled={!!busy} title={assignee === k ? "Fjern tildeling" : `Tildel til ${n}`}>{busy === "as-" + k || (busy === "as-" && assignee === k) ? "…" : n}</button>
+        ))}
+      </span>
       {err === "scope" ? <span className="small">Appen skal have en ny tilladelse. <button className="linkbtn" onClick={() => signIn("google")}>Log ind igen</button></span>
         : err && <span className="small">Det lykkedes ikke: {err}</span>}
     </div>

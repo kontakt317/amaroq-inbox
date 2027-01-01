@@ -1,5 +1,6 @@
 import { gmailFor, sendError } from "../../lib/google";
 import { header, parseAddresses, mailboxOf, OURS } from "../../lib/mail";
+import { assignLabels, assigneeOf } from "../../lib/assign";
 
 const QUERY = "in:inbox -category:promotions -category:social -category:updates newer_than:45d";
 
@@ -8,6 +9,8 @@ export default async function handler(req, res) {
   const gmail = await gmailFor(req, res);
   if (!gmail) return;
   try {
+    let amap = {};
+    try { amap = await assignLabels(gmail); } catch (e) { console.error("labels", e?.message); }
     const list = await gmail.users.threads.list({ userId: "me", q: QUERY, maxResults: 50 });
     const ids = (list.data.threads || []).map((t) => t.id);
     const threads = [];
@@ -48,6 +51,7 @@ export default async function handler(req, res) {
           mailbox: mailboxOf(all),
           count: msgs.length,
           unread: msgs.some((m) => (m.labelIds || []).includes("UNREAD")),
+          assignee: assigneeOf(msgs.flatMap((m) => m.labelIds || []), amap),
         });
       }
     }
