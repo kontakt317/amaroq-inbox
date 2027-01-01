@@ -12,10 +12,21 @@ export default async function handler(req, res) {
   if (!gmail) return;
   try {
     if (req.method === "POST") {
-      const { raw, ours, unread } = req.body || {};
+      const { raw, ours, unread, threadId, find, trash } = req.body || {};
+      if (find) {
+        const r = await gmail.users.messages.list({ userId: "me", q: `rfc822msgid:${String(find).replace(/[<>\s]/g, "")} in:anywhere`, maxResults: 10 });
+        return res.status(200).json({ ids: (r.data.messages || []).map((m) => m.id) });
+      }
+      if (trash) {
+        if (!/^[0-9a-f]+$/i.test(String(trash))) return res.status(400).json({ error: "Ugyldigt id" });
+        await gmail.users.messages.trash({ userId: "me", id: String(trash) });
+        return res.status(200).json({ ok: true });
+      }
       if (typeof raw !== "string" || !raw) return res.status(400).json({ error: "Mangler besked" });
       const labelIds = ours ? ["SENT"] : ["INBOX", ...(unread ? ["UNREAD"] : [])];
-      const r = await gmail.users.messages.insert({ userId: "me", internalDateSource: "dateHeader", requestBody: { raw, labelIds } });
+      const body = { raw, labelIds };
+      if (threadId && /^[0-9a-f]+$/i.test(String(threadId))) body.threadId = String(threadId);
+      const r = await gmail.users.messages.insert({ userId: "me", internalDateSource: "dateHeader", requestBody: body });
       return res.status(200).json({ ok: true, id: r.data.id, threadId: r.data.threadId });
     }
     if (req.query.step === "raw") {
