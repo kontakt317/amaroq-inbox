@@ -99,6 +99,7 @@ function App({ session }) {
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(null);
   const [view, setView] = useState("inbox");
+  const [drawer, setDrawer] = useState(false);
   const [signer] = useSigner();
   const [drafts, setDrafts] = useState({});
 
@@ -188,7 +189,8 @@ function App({ session }) {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </Head>
       <div className={"shell" + (sel || view !== "inbox" ? " has-sel" : "")}>
-        <nav className="nav" aria-label="Kanaler">
+        <div className={"scrim" + (drawer ? " on" : "")} onClick={() => setDrawer(false)} aria-hidden="true" />
+        <nav className={"nav" + (drawer ? " on" : "")} aria-label="Kanaler" onClick={(e) => { if (e.target.closest("button")) setDrawer(false); }}>
           <div className="brand"><span className="mark">A</span>Amaroq Inbox</div>
           <div className="navgroup">
             <div className="eyebrow">Indbakke</div>
@@ -220,7 +222,19 @@ function App({ session }) {
         </nav>
 
         <section className="list" aria-label="Beskeder">
+          <div className="mbar">
+            <button className="iconbtn" onClick={() => setDrawer(true)} aria-label="Åbn menu"><span className="burger" aria-hidden="true" /></button>
+            <div className="brand"><span className="mark">A</span>Amaroq Inbox</div>
+            {totalWaiting > 0 && <span className="mcount" aria-label={`${totalWaiting} ubesvarede`}>{totalWaiting}</span>}
+          </div>
           <div className="listhead">
+            <div className="mchips" role="group" aria-label="Kanal">
+              <button className="mchip" aria-pressed={ch === "all"} onClick={() => setCh("all")}>Alle<b>{totalWaiting}</b></button>
+              {Object.keys(CH).map((k) => (
+                <button key={k} className="mchip" aria-pressed={ch === k} onClick={() => setCh(k)}><Badge ch={k} small />{k === "de" ? "Øvrige" : CH[k].name}<b>{waitingOf((i) => i.ch === k)}</b></button>
+              ))}
+              {who !== "all" && <button className="mchip on" onClick={() => setWho("all")} aria-label="Fjern personfilter">{who === "none" ? "Ikke tildelt" : PEOPLE[who].name} ✕</button>}
+            </div>
             <div className="titlerow"><h1>{listTitle || "Alle kanaler"}{whoTitle}</h1><span className="meta">{visible.filter((i) => i.waiting).length} ubesvarede</span></div>
             <label className="search"><span className="sr">Søg</span><input type="search" placeholder="Søg i navn, ordrenr. eller emne" value={q} onChange={(e) => setQ(e.target.value)} /></label>
             <div className="pills">
@@ -385,7 +399,7 @@ function MailThread({ item, draft, updateDraft, onBack, onSent, onArchived, onPa
     setBusy(null);
   };
 
-  if (err) return <div className="pad"><button className="back" onClick={onBack}>← Tilbage</button><p>Kunne ikke åbne samtalen: {err}</p></div>;
+  if (err) return <div className="pad"><button className="back" onClick={onBack}><span aria-hidden="true">‹</span> Indbakke</button><p>Kunne ikke åbne samtalen: {err}</p></div>;
   if (!t) return <div className="pad"><span className="spin" />Henter samtalen…</div>;
 
   const msgs = t.messages;
@@ -398,7 +412,7 @@ function MailThread({ item, draft, updateDraft, onBack, onSent, onArchived, onPa
 
   return (
     <div className="thread">
-      <button className="back" onClick={onBack}>← Tilbage</button>
+      <button className="back" onClick={onBack}><span aria-hidden="true">‹</span> Indbakke</button>
       <ThreadHead ch={t.mailbox} via={`contact@amaroq-glamping.nl · via ${CH[t.mailbox]?.via || ""}`}
         subject={(showOrigSubj ? ov.subject_da : t.subject) || "(intet emne)"} subjectOrig={showOrigSubj ? t.subject : ""} langLabel={langLabel}
         who={`${t.customer.name || t.customer.email} · ${t.customer.email}`}>
@@ -488,6 +502,7 @@ function Composer({ kind, t, item, draft, updateDraft, onSent, onNoReply, lastId
   const [confirm, setConfirm] = useState(null);
   const [syncing, setSyncing] = useState(null);
   const [showSig, setShowSig] = useState(false);
+  const [pane, setPane] = useState("da"); // mobil: én boks ad gangen
   const d = draft || {};
   const dRef = useRef(d); dRef.current = d;
   const lang = d.language || fallbackLang || "";
@@ -574,7 +589,11 @@ function Composer({ kind, t, item, draft, updateDraft, onSent, onNoReply, lastId
         <span className="mut small">{busy === "gen" ? <><span className="spin" />Claude skriver…</> : !signer ? "Vælg, hvem du svarer som" : d.draft ? "AI-kladde" : ""}</span>
       </div>
       {d.needs_attention?.length > 0 && <div className="attn"><b>Tjek før du sender:</b>{d.needs_attention.map((x, i) => <div key={i}>{x}</div>)}</div>}
-      <div className="boxes">
+      <div className="panetabs" role="tablist" aria-label="Vis tekst">
+        <button role="tab" aria-selected={pane === "da"} onClick={() => setPane("da")}>Dansk</button>
+        <button role="tab" aria-selected={pane === "orig"} onClick={() => setPane("orig")}>Kunden modtager{lang && lang !== "da" ? ` · ${lname}` : ""}</button>
+      </div>
+      <div className="boxes" data-pane={pane}>
         <label className="box">
           <span className="boxh"><span className="eyebrow dark">Kunden modtager</span>{lang && <span className="lang">{(lname || lang).toUpperCase()}</span>}</span>
           <textarea value={d.draft || ""} placeholder={busy === "gen" ? "Claude skriver…" : "Tryk “Ny kladde”, eller skriv selv."} onChange={(e) => edit("orig", e.target.value)} />
@@ -690,7 +709,7 @@ function SocialThread({ item, draft, updateDraft, onBack, act, onUnread }) {
     setBusy(null);
   };
 
-  if (err) return <div className="pad"><button className="back" onClick={onBack}>← Tilbage</button><p>Kunne ikke åbne samtalen: {err}</p></div>;
+  if (err) return <div className="pad"><button className="back" onClick={onBack}><span aria-hidden="true">‹</span> Indbakke</button><p>Kunne ikke åbne samtalen: {err}</p></div>;
   if (!t) return <div className="pad"><span className="spin" />Henter samtalen…</div>;
   const name = t.customer.name || c.customer.name || "kunden";
   const msgs = t.messages;
@@ -703,7 +722,7 @@ function SocialThread({ item, draft, updateDraft, onBack, act, onUnread }) {
 
   return (
     <div className="thread">
-      <button className="back" onClick={onBack}>← Tilbage</button>
+      <button className="back" onClick={onBack}><span aria-hidden="true">‹</span> Indbakke</button>
       <ThreadHead ch={item.ch} via={`${item.ch === "ig" ? "Instagram @amaroq_glamping" : "Facebook · Amaroq Glamping"}${left != null ? " · " + fmtLeft(left) : ""}`}
         subject={name} who={t.customer.username ? "@" + t.customer.username : ""}>
         <AssignSelect value={item.assignee} onChange={(w) => run("assign", { who: w })} busy={busy === "assign"} />
@@ -782,7 +801,7 @@ function Settings({ focus, onBack }) {
   );
   return (
     <div className="thread settings">
-      <button className="back" onClick={onBack}>← Tilbage</button>
+      <button className="back" onClick={onBack}><span aria-hidden="true">‹</span> Indbakke</button>
       <h2>{focus === "kb" ? "Vidensbase" : "Indstillinger"}</h2>
       {!s ? <p><span className="spin" />Henter…</p> : <>
         {!s.editable && <div className="alert">{REASONS[s.reason] || REASONS.error}</div>}
