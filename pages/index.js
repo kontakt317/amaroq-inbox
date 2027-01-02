@@ -591,7 +591,7 @@ function Composer({ kind, t, item, draft, updateDraft, onSent, onNoReply, lastId
       {d.needs_attention?.length > 0 && <div className="attn"><b>Tjek før du sender:</b>{d.needs_attention.map((x, i) => <div key={i}>{x}</div>)}</div>}
       <div className="panetabs" role="tablist" aria-label="Vis tekst">
         <button role="tab" aria-selected={pane === "da"} onClick={() => setPane("da")}>Dansk</button>
-        <button role="tab" aria-selected={pane === "orig"} onClick={() => setPane("orig")}>Kunden modtager{lang && lang !== "da" ? ` · ${lname}` : ""}</button>
+        <button role="tab" aria-selected={pane === "orig"} onClick={() => setPane("orig")}>{lang && lang !== "da" && lname ? lname[0].toUpperCase() + lname.slice(1) + " (kunden)" : "Til kunden"}</button>
       </div>
       <div className="boxes" data-pane={pane}>
         <label className="box">
