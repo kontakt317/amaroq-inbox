@@ -229,11 +229,11 @@ function App({ session }) {
           </div>
           <div className="listhead">
             <div className="mchips" role="group" aria-label="Kanal">
+              {who !== "all" && <button className="mchip on who" onClick={() => setWho("all")} aria-label="Fjern personfilter">{who === "none" ? "Ikke tildelt" : PEOPLE[who].name} ✕</button>}
               <button className="mchip" aria-pressed={ch === "all"} onClick={() => setCh("all")}>Alle<b>{totalWaiting}</b></button>
               {Object.keys(CH).map((k) => (
                 <button key={k} className="mchip" aria-pressed={ch === k} onClick={() => setCh(k)}><Badge ch={k} small />{k === "de" ? "Øvrige" : CH[k].name}<b>{waitingOf((i) => i.ch === k)}</b></button>
               ))}
-              {who !== "all" && <button className="mchip on" onClick={() => setWho("all")} aria-label="Fjern personfilter">{who === "none" ? "Ikke tildelt" : PEOPLE[who].name} ✕</button>}
             </div>
             <div className="titlerow"><h1>{listTitle || "Alle kanaler"}{whoTitle}</h1><span className="meta">{visible.filter((i) => i.waiting).length} ubesvarede</span></div>
             <label className="search"><span className="sr">Søg</span><input type="search" placeholder="Søg i navn, ordrenr. eller emne" value={q} onChange={(e) => setQ(e.target.value)} /></label>
