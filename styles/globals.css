@@ -60,6 +60,8 @@ textarea:focus,input:focus{outline:none;border-color:var(--acc)}
 .navlink{text-align:left;padding:6px 8px;border-radius:6px;font-size:13px;color:var(--mut)}
 .navlink:hover,.navlink.on{color:var(--ink);background:#F4F4F2}
 
+.acct{display:block;font-size:11px;color:var(--mut2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wrongacct{margin:10px;padding:12px;border-radius:8px;background:var(--warnbg);color:#7A3813;font-size:13px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 /* Beskedliste */
 .list{background:var(--list);border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
 .listhead{padding:20px 18px 12px;border-bottom:1px solid var(--line)}

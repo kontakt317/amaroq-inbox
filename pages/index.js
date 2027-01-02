@@ -22,6 +22,7 @@ const FIN = { PAID: "Betalt", PENDING: "Afventer betaling", REFUNDED: "Refundere
 const FUL = { FULFILLED: "Afsendt", UNFULFILLED: "Ikke afsendt", PARTIALLY_FULFILLED: "Delvist afsendt", IN_PROGRESS: "Under behandling", ON_HOLD: "På hold", SCHEDULED: "Planlagt" };
 const META_INBOX = "https://business.facebook.com/latest/inbox/all?business_id=924170945073263";
 const RECENT = 14 * 24 * 3600 * 1000;
+const HUB = "contact@amaroq-glamping.nl";
 
 /* ---------- Hjælpere ---------- */
 function fmtDate(d) {
@@ -217,11 +218,17 @@ function App({ session }) {
           <div className="navfoot">
             <button className={"navlink" + (view === "kb" ? " on" : "")} onClick={() => { setView("kb"); setSel(null); }}>Vidensbase</button>
             <button className={"navlink" + (view === "settings" ? " on" : "")} onClick={() => { setView("settings"); setSel(null); }}>Indstillinger</button>
-            <button className="navlink" onClick={() => signOut()} title={session.user?.email}>Log ud</button>
+            <button className="navlink" onClick={() => signOut()}>Log ud<span className="acct">{session.user?.email}</span></button>
           </div>
         </nav>
 
         <section className="list" aria-label="Beskeder">
+          {HUB && session.user?.email && session.user.email.toLowerCase() !== HUB && (
+            <div className="wrongacct">
+              Du er logget ind som <b>{session.user.email}</b>. Appen skal bruges med <b>{HUB}</b>, ellers ser du ikke de rigtige mails, og tildelinger gemmes det forkerte sted.
+              <button className="primary" onClick={() => signOut({ callbackUrl: "/" })}>Log ud og skift konto</button>
+            </div>
+          )}
           <div className="mbar">
             <button className="iconbtn" onClick={() => setDrawer(true)} aria-label="Åbn menu"><span className="burger" aria-hidden="true" /></button>
             <div className="brand"><span className="mark">A</span>Amaroq Inbox</div>
